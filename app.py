@@ -9,6 +9,7 @@ from sqlalchemy import func, or_, text
 
 import elo
 import letterboxd
+import posters
 
 db = SQLAlchemy()
 app = Flask(__name__)
@@ -40,6 +41,9 @@ class Movie(db.Model):
     losses = db.Column(db.Integer, nullable=False, default=0)
     created = db.Column(db.DateTime, default=utcnow)
     import_batch_id = db.Column(db.Integer, db.ForeignKey("import_batch.id"), nullable=True)
+    tmdb_id = db.Column(db.Integer, nullable=True)
+    poster_path = db.Column(db.String(100), nullable=True)
+    poster_checked = db.Column(db.Boolean, nullable=False, default=False)
 
     @property
     def starting_rating(self):
@@ -100,7 +104,9 @@ def migrate():
     """Add columns that newer versions introduced to an existing Movie.db."""
     existing = {row[1] for row in db.session.execute(text("PRAGMA table_info(movie)"))}
     for column, kind in (("year", "INTEGER"), ("letterboxd_uri", "VARCHAR(200)"),
-                         ("import_batch_id", "INTEGER")):
+                         ("import_batch_id", "INTEGER"), ("tmdb_id", "INTEGER"),
+                         ("poster_path", "VARCHAR(100)"),
+                         ("poster_checked", "BOOLEAN NOT NULL DEFAULT 0")):
         if column not in existing:
             db.session.execute(text(f"ALTER TABLE movie ADD COLUMN {column} {kind}"))
     db.session.commit()
@@ -122,6 +128,39 @@ def starstr(stars):
 def hue(title):
     """Stable colour per title for the generated poster tiles."""
     return sum(ord(ch) * (i + 1) for i, ch in enumerate(title.lower())) % 360
+
+
+@app.template_filter("poster_url")
+def poster_url(path, size="w342"):
+    return posters.image_url(path, size)
+
+
+@app.context_processor
+def poster_context():
+    return {"tmdb_enabled": posters.enabled()}
+
+
+def fetch_posters(movies):
+    """Look up posters for movies not checked yet. Returns how many were found.
+
+    Quietly does nothing without a TMDB token; network failures are left
+    unchecked so they're retried next time.
+    """
+    if not posters.enabled():
+        return 0
+    todo = {m.id: m for m in movies if not m.poster_checked}
+    if not todo:
+        return 0
+    results = posters.search_many([(m.id, m.title, m.year) for m in todo.values()])
+    found = 0
+    for movie_id, hit in results.items():
+        movie = todo[movie_id]
+        movie.poster_checked = True
+        if hit:
+            movie.tmdb_id, movie.poster_path = hit["tmdb_id"], hit["poster_path"]
+            found += 1
+    db.session.commit()
+    return found
 
 
 @app.template_filter("duration")
@@ -242,6 +281,7 @@ def index():
     return render_template(
         "index.html",
         movies=movies,
+        unchecked_posters=sum(1 for m in movies if not m.poster_checked),
         total_matches=total_matches,
         last_match=last_match,
     )
@@ -292,6 +332,7 @@ def add():
         movie = Movie(title=title, year=year, stars=stars, rating=elo.stars_to_elo(stars))
         db.session.add(movie)
         db.session.commit()
+        fetch_posters([movie])
 
         if Movie.query.count() < 2:
             flash(f"Added “{title}” at {movie.rating:.0f}. Add another movie to start matches.", "info")
@@ -388,8 +429,31 @@ def edit(id):
     movie = db.get_or_404(Movie, id)
     if request.method == "POST":
         title = request.form.get("title", "").strip()
-        if title:
+        if title and title != movie.title:
             movie.title = title
+            if not movie.tmdb_id:
+                movie.poster_checked = False  # try again under the new title
+        if request.form.get("remove_poster"):
+            movie.tmdb_id = movie.poster_path = None
+            movie.poster_checked = True
+        tmdb_ref = request.form.get("tmdb", "").strip()
+        if tmdb_ref:
+            tmdb_id = posters.parse_tmdb_ref(tmdb_ref)
+            if tmdb_id is None:
+                flash("Paste a TMDB movie link like themoviedb.org/movie/438631-dune.", "error")
+                return render_template("edit.html", movie=movie), 400
+            try:
+                hit = posters.by_id(tmdb_id)
+            except posters.LookupError_:
+                flash("Couldn't reach TMDB. Try again in a moment.", "error")
+                return render_template("edit.html", movie=movie), 502
+            if not hit:
+                flash("TMDB has no poster for that link.", "error")
+                return render_template("edit.html", movie=movie), 400
+            movie.tmdb_id, movie.poster_path = hit["tmdb_id"], hit["poster_path"]
+            movie.poster_checked = True
+        db.session.commit()
+        fetch_posters([movie])
         if request.form.get("rerate"):
             stars = parse_stars(request.form.get("stars"))
             if stars is None:
@@ -419,6 +483,20 @@ def delete(id):
 def history():
     matches = Match.query.order_by(Match.id.desc()).limit(200).all()
     return render_template("history.html", matches=matches)
+
+
+@app.route("/posters/fetch", methods=["POST"])
+def posters_fetch():
+    if not posters.enabled():
+        flash("Set TMDB_TOKEN to load posters (see the README).", "error")
+        return redirect(url_for("index"))
+    found = fetch_posters(Movie.query.filter_by(poster_checked=False).all())
+    left = Movie.query.filter_by(poster_checked=False).count()
+    msg = f"Found {found} poster{'s' if found != 1 else ''}."
+    if left:
+        msg += f" {left} couldn't be checked (TMDB unreachable), try again later."
+    flash(msg, "info")
+    return redirect(url_for("index"))
 
 
 # ---------------------------------------------------------------- Letterboxd import
@@ -465,6 +543,7 @@ def import_letterboxd():
         db.session.add(PendingFilm(batch=batch, title=film["title"], year=film["year"],
                                    letterboxd_uri=film["uri"]))
     db.session.commit()
+    fetch_posters(batch.movies)
 
     if not batch.movies and not batch.pending:
         flash(f"Nothing new to import: all {batch.skipped} films are already in your list.", "info")
@@ -527,12 +606,15 @@ def import_unrated(id):
             if stars is None:
                 flash("Pick a star rating, or skip this one.", "error")
                 return redirect(url_for("import_unrated", id=id))
-            db.session.add(Movie(
+            rated = Movie(
                 title=film.title, year=film.year, letterboxd_uri=film.letterboxd_uri,
                 stars=stars, rating=elo.stars_to_elo(stars), import_batch=batch,
-            ))
+            )
+            db.session.add(rated)
         db.session.delete(film)
         db.session.commit()
+        if request.form.get("action") not in ("skip", "skip_all"):
+            fetch_posters([rated])
         return redirect(url_for("import_unrated", id=id))
 
     film = PendingFilm.query.filter_by(batch_id=batch.id).order_by(PendingFilm.id).first()

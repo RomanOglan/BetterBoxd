@@ -8,6 +8,20 @@
     <label for="title">Title</label>
     <input id="title" name="title" type="text" value="{{ movie.title }}" required maxlength="200">
 
+    <span class="label">Poster</span>
+    <div class="poster-edit">
+      <div class="poster-edit-thumb">{% set poster_size = 'w154' %}{% include "_poster.html" %}</div>
+      <div class="stack">
+        <input name="tmdb" type="text" placeholder="Wrong poster? Paste a themoviedb.org/movie/… link">
+        {% if movie.poster_path %}
+          <label class="check"><input type="checkbox" name="remove_poster" value="1"> Remove poster</label>
+        {% endif %}
+        {% if movie.tmdb_id %}
+          <a class="link small" href="https://www.themoviedb.org/movie/{{ movie.tmdb_id }}" target="_blank" rel="noopener">View on TMDB</a>
+        {% endif %}
+      </div>
+    </div>
+
     <label class="check">
       <input type="checkbox" name="rerate" value="1" data-toggle="#rerate-box">
       Re-rate from scratch (resets its score and replays placement matches)

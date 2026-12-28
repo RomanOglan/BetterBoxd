@@ -1,3 +1,8 @@
-<div class="poster" style="--h: {{ movie.title|hue }}" aria-hidden="true">
+{# Real TMDB poster when we have one, otherwise a generated tile. #}
+<div class="poster{{ ' has-image' if movie.poster_path }}" style="--h: {{ movie.title|hue }}" aria-hidden="true">
   <span class="poster-title">{{ movie.title }}</span>
+  {% if movie.poster_path %}
+    <img src="{{ movie.poster_path|poster_url(poster_size or 'w342') }}" alt="" loading="lazy"
+         onerror="this.remove()">
+  {% endif %}
 </div>

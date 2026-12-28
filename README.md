@@ -26,6 +26,26 @@ Already rate films on Letterboxd? Bring them all in at once:
    matches as films per round, since each match counts for both) and a time estimate
    at ~5 seconds a pick. You can stop part-way.
 
+## Posters (optional)
+
+Posters come from [TMDB](https://www.themoviedb.org/). Without a token the app
+shows generated poster tiles instead.
+
+1. Create a free account at themoviedb.org, then go to **Settings → API** and request
+   a key (type: Personal).
+2. Copy the **API Read Access Token** (the long one) and save it once, from any
+   PowerShell window:
+
+   ```powershell
+   setx TMDB_TOKEN "your-read-access-token"
+   ```
+
+3. Open a new terminal and start the app. Posters are looked up when you add or
+   import films; use **Fetch posters** on the rankings page for older films.
+   Wrong poster? Paste the film's themoviedb.org link on its Edit page.
+
+The token is read from the environment and never stored in the code or database.
+
 Keyboard on the match screen: `←` / `→` pick a side, `↓` skips.
 You can undo the last match, re-rate a movie from scratch, or view the full match history.
 

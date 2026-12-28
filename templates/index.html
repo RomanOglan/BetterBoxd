@@ -28,7 +28,15 @@
   <a href="{{ url_for('history') }}">Match history</a>
 </h2>
 
+{% if tmdb_enabled and unchecked_posters %}
+  <form method="post" action="{{ url_for('posters_fetch') }}" class="last-match">
+    {{ unchecked_posters }} film{{ '' if unchecked_posters == 1 else 's' }} without a poster yet ·
+    <button class="linkish" type="submit">Fetch posters</button>
+  </form>
+{% endif %}
+
 {% if movies %}
+  {% set poster_size = 'w154' %}
   <ol class="rankings">
     {% for m in movies %}
       {% set movie = m %}
