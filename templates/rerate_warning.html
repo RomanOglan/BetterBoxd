@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Already ranked · Movie Ranker{% endblock %}
+{% block body %}
+<section class="card narrow">
+  <div class="warning">
+    <strong>“{{ movie.title }}”{% if movie.year %} ({{ movie.year }}){% endif %} is already in your rankings.</strong>
+    Each film is only ranked once, so re-rating it will <strong>overwrite</strong> its current ranking.
+  </div>
+
+  <div class="rerate-compare">
+    {% set poster_size = 'w154' %}
+    <div class="poster-edit-thumb">{% include "_poster.html" %}</div>
+    <dl>
+      <dt>Now</dt>
+      <dd><span class="stars">{{ movie.stars|starstr }}</span> {{ movie.stars }} · #{{ rank }} · {{ movie.rating|round|int }}
+        · {{ movie.wins }}–{{ movie.losses }} from {{ movie.matches }} match{{ '' if movie.matches == 1 else 'es' }}</dd>
+      <dt>After</dt>
+      <dd><span class="stars">{{ new_stars|starstr }}</span> {{ new_stars }} · starts at {{ new_stars|stars_elo }}
+        · record reset, then placement matches</dd>
+    </dl>
+  </div>
+
+  <form method="post" action="{{ url_for('rerate_confirm', id=movie.id) }}" class="row">
+    <input type="hidden" name="stars" value="{{ new_stars }}">
+    <button class="btn danger-btn" type="submit">Overwrite ranking</button>
+    <a class="btn ghost" href="{{ url_for('index') }}">Keep current</a>
+  </form>
+</section>
+{% endblock %}

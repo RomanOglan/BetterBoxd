@@ -52,13 +52,37 @@ def film_key(title, year):
     return (title.strip().lower(), year)
 
 
+# Which file a rating came from; on the same date the later source wins.
+_SOURCES = {"diary": 1, "reviews": 2, "ratings": 3}
+
+
+def _kind(name, header):
+    """Work out which export file this is, by name first, then by its columns."""
+    base = name.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    for kind in ("ratings", "watched", "diary", "reviews"):
+        if base.startswith(kind):
+            return kind
+    if "Review" in header:
+        return "reviews"
+    if "Watched Date" in header:
+        return "diary"
+    if "Rating" in header:
+        return "ratings"
+    return "watched"
+
+
 def read_files(files):
     """Parse uploaded files into (rated, unrated) lists of film dicts.
 
-    `files` is a list of (filename, bytes). Accepts the export .zip, or
-    ratings.csv / watched.csv uploaded directly.
+    `files` is a list of (filename, bytes). Accepts the export .zip, or the
+    CSVs uploaded directly (ratings.csv, watched.csv, and optionally
+    diary.csv / reviews.csv).
+
+    A film can appear several times (a rewatch logged in the diary with a
+    different rating, or the same film in ratings.csv and diary.csv). Only its
+    most recent rating is kept, so every film comes out exactly once.
     """
-    ratings_text = watched_text = None
+    texts = []  # (kind, csv text)
 
     for name, raw in files:
         lower = name.lower()
@@ -67,48 +91,46 @@ def read_files(files):
                 archive = zipfile.ZipFile(io.BytesIO(raw))
             except zipfile.BadZipFile:
                 raise ExportError("That .zip file couldn't be opened.")
-            # Use the top-level files; the export also has deleted/ and likes/ folders.
+            # Only top-level files; the export also has deleted/ and likes/ folders.
             for member in archive.namelist():
-                if member == "ratings.csv":
-                    ratings_text = _decode(archive.read(member))
-                elif member == "watched.csv":
-                    watched_text = _decode(archive.read(member))
+                if member in ("ratings.csv", "watched.csv", "diary.csv", "reviews.csv"):
+                    texts.append((member[:-4], _decode(archive.read(member))))
         elif lower.endswith(".csv"):
             text = _decode(raw)
-            header = text.split("\n", 1)[0]
-            if "Rating" in header:
-                ratings_text = text
-            else:
-                watched_text = text
+            texts.append((_kind(name, text.splitlines()[0] if text else ""), text))
 
-    if ratings_text is None and watched_text is None:
+    if not any(kind in ("ratings", "watched", "diary", "reviews") for kind, _ in texts):
         raise ExportError("Couldn't find ratings.csv or watched.csv. Upload the .zip from Letterboxd.")
 
-    rated, seen = [], set()
-    for row in _rows(ratings_text) if ratings_text else []:
-        film = _film(row)
-        try:
-            stars = float(row.get("Rating") or "")
-        except ValueError:
-            stars = None
-        if not film or stars is None or not elo.valid_stars(stars):
-            continue
-        key = film_key(film["title"], film["year"])
-        if key in seen:
-            continue
-        seen.add(key)
-        film["stars"] = stars
-        rated.append(film)
+    latest = {}   # film key -> (date, source rank, stars)
+    films = {}    # film key -> film dict (title, year, uri), first seen wins
+    for kind, text in texts:
+        for row in _rows(text):
+            film = _film(row)
+            if not film:
+                continue
+            key = film_key(film["title"], film["year"])
+            if kind in ("diary", "reviews"):
+                film["uri"] = None  # these link to the log entry, not the film
+            known = films.setdefault(key, film)
+            if not known["uri"] and film["uri"]:
+                known["uri"] = film["uri"]
+            if kind == "watched":
+                continue
+            try:
+                stars = float(row.get("Rating") or "")
+            except ValueError:
+                continue
+            if not elo.valid_stars(stars):
+                continue
+            stamp = ((row.get("Date") or "").strip(), _SOURCES[kind])
+            if key not in latest or stamp >= latest[key][:2]:
+                latest[key] = (*stamp, stars)
 
-    unrated = []
-    for row in _rows(watched_text) if watched_text else []:
-        film = _film(row)
-        if not film:
-            continue
-        key = film_key(film["title"], film["year"])
-        if key in seen:
-            continue
-        seen.add(key)
-        unrated.append(film)
-
+    rated, unrated = [], []
+    for key, film in films.items():
+        if key in latest:
+            rated.append({**film, "stars": latest[key][2]})
+        else:
+            unrated.append(film)
     return rated, unrated

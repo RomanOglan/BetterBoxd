@@ -91,13 +91,22 @@ class ImportBatch(db.Model):
 
 
 class PendingFilm(db.Model):
-    """A film you logged on Letterboxd without a rating, waiting for stars."""
+    """A film from an import that needs a decision.
+
+    - movie_id empty: logged on Letterboxd without a rating, waiting for stars.
+    - movie_id set: already in your list, but Letterboxd has a different (newer)
+      rating in `stars`; you choose whether to overwrite.
+    """
 
     id = db.Column(db.Integer, primary_key=True)
     batch_id = db.Column(db.Integer, db.ForeignKey("import_batch.id"), nullable=False)
     title = db.Column(db.String(200), nullable=False)
     year = db.Column(db.Integer, nullable=True)
     letterboxd_uri = db.Column(db.String(200), nullable=True)
+    stars = db.Column(db.Float, nullable=True)
+    movie_id = db.Column(db.Integer, db.ForeignKey("movie.id"), nullable=True)
+
+    movie = db.relationship("Movie")
 
 
 def migrate():
@@ -109,7 +118,19 @@ def migrate():
                          ("poster_checked", "BOOLEAN NOT NULL DEFAULT 0")):
         if column not in existing:
             db.session.execute(text(f"ALTER TABLE movie ADD COLUMN {column} {kind}"))
+    existing = {row[1] for row in db.session.execute(text("PRAGMA table_info(pending_film)"))}
+    for column, kind in (("stars", "FLOAT"), ("movie_id", "INTEGER")):
+        if column not in existing:
+            db.session.execute(text(f"ALTER TABLE pending_film ADD COLUMN {column} {kind}"))
     db.session.commit()
+    # One row per film: the database itself refuses a second copy.
+    try:
+        db.session.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ux_movie_title_year "
+            "ON movie (lower(title), coalesce(year, 0))"))
+        db.session.commit()
+    except Exception:  # an old database that already has duplicates
+        db.session.rollback()
 
 
 with app.app_context():
@@ -128,6 +149,11 @@ def starstr(stars):
 def hue(title):
     """Stable colour per title for the generated poster tiles."""
     return sum(ord(ch) * (i + 1) for i, ch in enumerate(title.lower())) % 360
+
+
+@app.template_filter("stars_elo")
+def stars_elo(stars):
+    return elo.stars_to_elo(stars)
 
 
 @app.template_filter("poster_url")
@@ -311,6 +337,42 @@ def find_existing(title, year):
     return query.first()
 
 
+def rerate(movie, stars):
+    """Overwrite a film's rating: new starting score from the stars, and a fresh
+    match record so placement matches move it quickly. Old matches stay in
+    the history but no longer count for this film."""
+    movie.stars = stars
+    movie.rating = elo.stars_to_elo(stars)
+    movie.matches = movie.wins = movie.losses = 0
+
+
+@app.template_filter("rank")
+def rank_of(movie):
+    return Movie.query.filter(Movie.rating > movie.rating).count() + 1
+
+
+def after_rerate(movie):
+    """Send a re-rated film to placement matches (or home if it's alone)."""
+    if Movie.query.count() < 2:
+        flash(f"Re-rated “{movie.title}” to {movie.stars}★ ({movie.rating:.0f}).", "info")
+        return redirect(url_for("index"))
+    flash(f"Re-rated “{movie.title}” to {movie.stars}★ ({movie.rating:.0f}). "
+          "Its old ranking is overwritten; a few matches will place it again.", "info")
+    return redirect(url_for("match", focus=movie.id, round=1))
+
+
+@app.route("/rerate/<int:id>", methods=["POST"])
+def rerate_confirm(id):
+    movie = db.get_or_404(Movie, id)
+    stars = parse_stars(request.form.get("stars"))
+    if stars is None:
+        flash("Pick a star rating.", "error")
+        return redirect(url_for("edit", id=id))
+    rerate(movie, stars)
+    db.session.commit()
+    return after_rerate(movie)
+
+
 @app.route("/add", methods=["GET", "POST"])
 def add():
     if request.method == "POST":
@@ -326,8 +388,9 @@ def add():
             return render_template("add.html", title=title, year=year), 400
         exists = find_existing(title, year)
         if exists:
-            flash(f"“{exists.title}” is already in your list.", "error")
-            return render_template("add.html", title=title, year=year), 400
+            # Never a second copy: offer to overwrite the existing rating instead.
+            return render_template("rerate_warning.html", movie=exists, new_stars=stars,
+                                   rank=rank_of(exists), source="add"), 409
 
         movie = Movie(title=title, year=year, stars=stars, rating=elo.stars_to_elo(stars))
         db.session.add(movie)
@@ -411,6 +474,10 @@ def undo():
     if last is None:
         flash("Nothing to undo.", "error")
         return redirect(url_for("index"))
+    if (last.winner.rating != last.winner_after or last.loser.rating != last.loser_after
+            or last.winner.matches < 1 or last.loser.matches < 1):
+        flash("Can't undo that match: one of the films was re-rated since.", "error")
+        return redirect(request.referrer or url_for("index"))
 
     last.winner.rating = last.winner_before
     last.loser.rating = last.loser_before
@@ -430,6 +497,10 @@ def edit(id):
     if request.method == "POST":
         title = request.form.get("title", "").strip()
         if title and title != movie.title:
+            clash = find_existing(title, movie.year)
+            if clash and clash.id != movie.id:
+                flash(f"“{clash.title}” is already in your list. Re-rate that one instead.", "error")
+                return render_template("edit.html", movie=movie), 409
             movie.title = title
             if not movie.tmdb_id:
                 movie.poster_checked = False  # try again under the new title
@@ -458,15 +529,13 @@ def edit(id):
             stars = parse_stars(request.form.get("stars"))
             if stars is None:
                 flash("Pick a star rating to re-rate.", "error")
-                return render_template("edit.html", movie=movie), 400
-            movie.stars = stars
-            movie.rating = elo.stars_to_elo(stars)
+                return render_template("edit.html", movie=movie, rank=rank_of(movie)), 400
+            rerate(movie, stars)
             db.session.commit()
-            flash(f"Reset “{movie.title}” to {movie.rating:.0f}. Re-placing it now.", "info")
-            return redirect(url_for("match", focus=movie.id, round=1))
+            return after_rerate(movie)
         db.session.commit()
         return redirect(url_for("index"))
-    return render_template("edit.html", movie=movie)
+    return render_template("edit.html", movie=movie, rank=rank_of(movie))
 
 
 @app.route("/delete/<int:id>", methods=["POST"])
@@ -518,18 +587,27 @@ def import_letterboxd():
 
     # Look up what's already in your list once, instead of per film.
     by_title = {}
-    for title, year in Movie.query.with_entities(Movie.title, Movie.year):
-        by_title.setdefault(title.strip().lower(), set()).add(year)
+    for movie in Movie.query.all():
+        by_title.setdefault(movie.title.strip().lower(), []).append(movie)
 
     def already_have(film):
-        years = by_title.get(film["title"].lower())
-        return years is not None and (film["year"] in years or None in years or film["year"] is None)
+        """The existing Movie for this film, or None. A missing year matches any year."""
+        for movie in by_title.get(film["title"].lower(), []):
+            if film["year"] is None or movie.year is None or movie.year == film["year"]:
+                return movie
+        return None
 
     batch = ImportBatch(skipped=0)
     db.session.add(batch)
     for film in rated:
-        if already_have(film):
-            batch.skipped += 1
+        existing = already_have(film)
+        if existing:
+            if existing.stars != film["stars"]:
+                # Letterboxd has a different, newer rating: ask before overwriting.
+                db.session.add(PendingFilm(batch=batch, movie=existing, stars=film["stars"],
+                                           title=existing.title, year=existing.year))
+            else:
+                batch.skipped += 1
             continue
         db.session.add(Movie(
             title=film["title"], year=film["year"], letterboxd_uri=film["uri"],
@@ -569,6 +647,8 @@ def import_summary(id):
     return render_template(
         "import_summary.html",
         batch=batch, count=count, options=options,
+        unrated=[p for p in batch.pending if p.movie_id is None],
+        changed=[p for p in batch.pending if p.movie_id is not None],
         seconds_per_match=SECONDS_PER_MATCH,
         biggest_tie=max(by_stars.values(), default=0),
         can_match=Movie.query.count() >= 2,
@@ -588,6 +668,27 @@ def import_rerank(id):
     return redirect(url_for("match", batch=batch.id))
 
 
+@app.route("/import/<int:id>/changed", methods=["POST"])
+def import_changed(id):
+    """Overwrite (or keep) films whose Letterboxd rating differs from yours."""
+    batch = db.get_or_404(ImportBatch, id)
+    changed = [p for p in batch.pending if p.movie_id is not None]
+    if request.form.get("action") == "overwrite":
+        for p in changed:
+            if p.movie:
+                rerate(p.movie, p.stars)
+                p.movie.import_batch = batch  # include it in the re-rank round
+        flash(f"Overwrote {len(changed)} rating{'s' if len(changed) != 1 else ''} with your "
+              "Letterboxd ones. Their old rankings are replaced.", "info")
+    else:
+        batch.skipped += len(changed)
+        flash("Kept your current ratings.", "info")
+    for p in changed:
+        db.session.delete(p)
+    db.session.commit()
+    return redirect(url_for("import_summary", id=id))
+
+
 @app.route("/import/<int:id>/unrated", methods=["GET", "POST"])
 def import_unrated(id):
     batch = db.get_or_404(ImportBatch, id)
@@ -597,7 +698,7 @@ def import_unrated(id):
         if film is None or film.batch_id != batch.id:
             return redirect(url_for("import_unrated", id=id))
         if request.form.get("action") == "skip_all":
-            for p in list(batch.pending):
+            for p in [p for p in batch.pending if p.movie_id is None]:
                 db.session.delete(p)
             db.session.commit()
             return redirect(url_for("import_summary", id=id))
@@ -606,22 +707,27 @@ def import_unrated(id):
             if stars is None:
                 flash("Pick a star rating, or skip this one.", "error")
                 return redirect(url_for("import_unrated", id=id))
-            rated = Movie(
-                title=film.title, year=film.year, letterboxd_uri=film.letterboxd_uri,
-                stars=stars, rating=elo.stars_to_elo(stars), import_batch=batch,
-            )
-            db.session.add(rated)
+            rated = find_existing(film.title, film.year)
+            if rated:  # added by hand since the import: overwrite, never duplicate
+                rerate(rated, stars)
+                rated.import_batch = batch
+            else:
+                rated = Movie(
+                    title=film.title, year=film.year, letterboxd_uri=film.letterboxd_uri,
+                    stars=stars, rating=elo.stars_to_elo(stars), import_batch=batch,
+                )
+                db.session.add(rated)
         db.session.delete(film)
         db.session.commit()
         if request.form.get("action") not in ("skip", "skip_all"):
             fetch_posters([rated])
         return redirect(url_for("import_unrated", id=id))
 
-    film = PendingFilm.query.filter_by(batch_id=batch.id).order_by(PendingFilm.id).first()
+    unrated = PendingFilm.query.filter_by(batch_id=batch.id, movie_id=None).order_by(PendingFilm.id)
+    film = unrated.first()
     if film is None:
         return redirect(url_for("import_summary", id=id))
-    return render_template("import_unrated.html", batch=batch, film=film,
-                           left=len(batch.pending))
+    return render_template("import_unrated.html", batch=batch, film=film, left=unrated.count())
 
 
 if __name__ == "__main__":

@@ -46,6 +46,14 @@ shows generated poster tiles instead.
 
 The token is read from the environment and never stored in the code or database.
 
+## One ranking per film
+
+Every film appears once. If Letterboxd has a film more than once (for example a
+rewatch in `diary.csv` with a different rating), only the most recent rating is used.
+Re-rating a film you already have, by adding it again, from its Edit page, or
+through a re-import with a changed rating, **overwrites** its ranking after a
+warning: it restarts from the new stars and plays placement matches again.
+
 Keyboard on the match screen: `←` / `→` pick a side, `↓` skips.
 You can undo the last match, re-rate a movie from scratch, or view the full match history.
 

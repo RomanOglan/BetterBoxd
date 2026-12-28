@@ -8,8 +8,27 @@
     They're ranked by your Letterboxd stars for now.
   </p>
 
-  {% if batch.pending %}
-    <h2 class="section-heading"><span>{{ batch.pending|length }} logged without a rating</span></h2>
+  {% if changed %}
+    <h2 class="section-heading"><span>{{ changed|length }} rated differently on Letterboxd</span></h2>
+    <div class="warning">These films are already ranked here, but your most recent Letterboxd rating is different.
+      Each film is ranked once, so using the Letterboxd rating <strong>overwrites</strong> the current ranking.</div>
+    <ul class="changed-list">
+      {% for p in changed %}
+        <li><span class="title">{{ p.title }}{% if p.year %} <span class="year">{{ p.year }}</span>{% endif %}</span>
+          <span class="stars">{{ p.movie.stars|starstr }}</span> <span class="muted">→</span>
+          <span class="stars">{{ p.stars|starstr }}</span>
+          <span class="muted small">(#{{ p.movie|rank }}, {{ p.movie.matches }} matches)</span></li>
+      {% endfor %}
+    </ul>
+    <form method="post" action="{{ url_for('import_changed', id=batch.id) }}" class="row"
+          data-confirm="Overwrite {{ changed|length }} ranking{{ '' if changed|length == 1 else 's' }} with your Letterboxd ratings? Their current scores and match records will be replaced.">
+      <button class="btn danger-btn" type="submit" name="action" value="overwrite">Use Letterboxd ratings</button>
+      <button class="btn ghost" type="submit" name="action" value="keep" formnovalidate data-no-confirm>Keep mine</button>
+    </form>
+  {% endif %}
+
+  {% if unrated %}
+    <h2 class="section-heading"><span>{{ unrated|length }} logged without a rating</span></h2>
     <p>These were in your diary but never got stars. Rate them to include them, or skip.</p>
     <div class="row">
       <a class="btn" href="{{ url_for('import_unrated', id=batch.id) }}">Rate them now</a>

@@ -66,3 +66,18 @@ if (contenders.length === 2) {
     }
   });
 }
+
+// ---------------------------------------------------------------- overwrite warnings
+// Re-rating a film overwrites its ranking, so confirm before submitting.
+document.querySelectorAll("form[data-rerate-warning]").forEach((form) => {
+  form.addEventListener("submit", (e) => {
+    const rerate = form.querySelector('input[name="rerate"]');
+    if (rerate && rerate.checked && !confirm(form.dataset.rerateWarning)) e.preventDefault();
+  });
+});
+document.querySelectorAll("form[data-confirm]").forEach((form) => {
+  form.addEventListener("submit", (e) => {
+    if (e.submitter && e.submitter.hasAttribute("data-no-confirm")) return;
+    if (!confirm(form.dataset.confirm)) e.preventDefault();
+  });
+});

@@ -4,7 +4,7 @@
 <section class="card narrow">
   <h1>Edit movie</h1>
 
-  <form method="post" class="stack">
+  <form method="post" class="stack" data-rerate-warning="Re-rating “{{ movie.title }}” will overwrite its current ranking (#{{ rank }}, {{ movie.rating|round|int }} from {{ movie.matches }} matches). Continue?">
     <label for="title">Title</label>
     <input id="title" name="title" type="text" value="{{ movie.title }}" required maxlength="200">
 
@@ -24,10 +24,13 @@
 
     <label class="check">
       <input type="checkbox" name="rerate" value="1" data-toggle="#rerate-box">
-      Re-rate from scratch (resets its score and replays placement matches)
+      Re-rate this film
     </label>
 
     <div id="rerate-box" hidden>
+      <p class="warning small">Re-rating <strong>overwrites</strong> this film's current ranking
+        (#{{ rank }}, {{ movie.rating|round|int }}, {{ movie.wins }}–{{ movie.losses }}).
+        It restarts from the new stars and plays placement matches again.</p>
       {% set selected = movie.stars %}
       {% include "_star_input.html" %}
     </div>

@@ -336,3 +336,21 @@ code { font: 12px ui-monospace, Consolas, monospace; background: #2c3440; color:
   font-size: 11px; color: var(--text-soft);
 }
 .footer a { color: var(--text); }
+
+/* ------------------------------------------------ overwrite warnings */
+.warning {
+  margin: 12px 0; padding: 10px 14px;
+  background: #3a2a12; color: #ffd9a8;
+  border-left: 3px solid var(--orange); border-radius: 3px;
+  font-size: 13px;
+}
+.warning strong { color: #fff; }
+.btn.danger-btn { background: #c4581b; }
+.btn.danger-btn:hover { background: #d8661f; }
+.rerate-compare { display: flex; gap: 14px; align-items: flex-start; margin: 16px 0; }
+.rerate-compare dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 13px; }
+.rerate-compare dt { color: var(--text-soft); text-transform: uppercase; letter-spacing: .075em; font-size: 11px; padding-top: 2px; }
+.rerate-compare dd { margin: 0; color: var(--heading); }
+.changed-list { list-style: none; padding: 0; margin: 8px 0 12px; }
+.changed-list li { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.changed-list .title { font-family: var(--serif); font-weight: 700; color: var(--bright); }
