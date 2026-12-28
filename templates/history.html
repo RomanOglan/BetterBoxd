@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}History · Movie Ranker{% endblock %}
+{% block body %}
+<h1>Match history</h1>
+{% if matches %}
+  <table class="history">
+    <thead><tr><th>Winner</th><th></th><th>Loser</th><th>When</th></tr></thead>
+    <tbody>
+      {% for x in matches %}
+        <tr>
+          <td><strong>{{ x.winner.title }}</strong>
+            <span class="up">+{{ (x.winner_after - x.winner_before)|round|int }}</span></td>
+          <td class="muted">beat</td>
+          <td>{{ x.loser.title }}
+            <span class="down">{{ (x.loser_after - x.loser_before)|round|int }}</span></td>
+          <td class="muted small">{{ x.played.strftime('%b %d, %H:%M') }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="muted">No matches yet.</p>
+{% endif %}
+{% endblock %}

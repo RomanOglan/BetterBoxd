@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Log a film · Movie Ranker{% endblock %}
+{% block body %}
+<section class="card narrow">
+  <h1>Log a film</h1>
+  <p class="muted">Give it a quick star rating. That sets its starting score
+    (0.5★ = 100, 5★ = 3000); then a few head-to-head matches find its exact spot.</p>
+
+  <form method="post" class="stack">
+    <label for="title">Title</label>
+    <input id="title" name="title" type="text" value="{{ title }}" required autofocus
+           placeholder="e.g. The Godfather" maxlength="200">
+
+    <span class="label">Your rating</span>
+    {% set selected = None %}
+    {% include "_star_input.html" %}
+
+    <button class="btn" type="submit">Save &amp; start matches</button>
+  </form>
+</section>
+{% endblock %}

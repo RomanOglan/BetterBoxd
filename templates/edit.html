@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ movie.title }} · Movie Ranker{% endblock %}
+{% block body %}
+<section class="card narrow">
+  <h1>Edit movie</h1>
+
+  <form method="post" class="stack">
+    <label for="title">Title</label>
+    <input id="title" name="title" type="text" value="{{ movie.title }}" required maxlength="200">
+
+    <label class="check">
+      <input type="checkbox" name="rerate" value="1" data-toggle="#rerate-box">
+      Re-rate from scratch (resets its score and replays placement matches)
+    </label>
+
+    <div id="rerate-box" hidden>
+      {% set selected = movie.stars %}
+      {% include "_star_input.html" %}
+    </div>
+
+    <div class="row">
+      <button class="btn" type="submit">Save</button>
+      <a class="btn ghost" href="{{ url_for('index') }}">Cancel</a>
+    </div>
+  </form>
+
+  <p class="muted small">Currently {{ movie.rating|round|int }} · started at {{ movie.starting_rating }}
+    ({{ movie.stars }}★) · {{ movie.wins }}W–{{ movie.losses }}L</p>
+</section>
+{% endblock %}

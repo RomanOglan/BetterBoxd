@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Which is better? · Movie Ranker{% endblock %}
+{% block body %}
+<section class="match">
+  {% if focus and round_no %}
+    <p class="eyebrow">Placing <strong>{{ focus.title }}</strong> · {{ round_no }} of {{ calibration }}</p>
+  {% else %}
+    <p class="eyebrow">Head to head</p>
+  {% endif %}
+  <h1>Which is the better film?</h1>
+
+  <div class="versus">
+    {% for pick, other, side in [(a, b, 'left'), (b, a, 'right')] %}
+      {% set movie = pick %}
+      <form method="post" class="contender-form">
+        <input type="hidden" name="winner" value="{{ pick.id }}">
+        <input type="hidden" name="loser" value="{{ other.id }}">
+        {% if focus and round_no %}
+          <input type="hidden" name="focus" value="{{ focus.id }}">
+          <input type="hidden" name="round" value="{{ round_no }}">
+        {% endif %}
+        <button type="submit" class="contender" data-key="{{ side }}">
+          {% include "_poster.html" %}
+          <span class="contender-title">{{ pick.title }}</span>
+          <span class="contender-meta">
+            <span class="stars">{{ pick.stars|starstr }}</span>
+            &nbsp;{{ pick.rating|round|int }} · {{ pick.wins }}–{{ pick.losses }}
+          </span>
+        </button>
+      </form>
+      {% if loop.first %}<div class="vs">vs</div>{% endif %}
+    {% endfor %}
+  </div>
+
+  <p class="odds center">
+    Expected: {{ a.title }} {{ (expected_a * 100)|round|int }}% · {{ b.title }} {{ 100 - (expected_a * 100)|round|int }}%
+    &nbsp;·&nbsp; ← → to pick, ↓ to skip
+  </p>
+
+  <div class="row center">
+    <a class="btn ghost" href="{{ url_for('match', focus=focus.id if focus else None, round=round_no) }}">Skip</a>
+    <form method="post" action="{{ url_for('undo') }}">
+      <button class="btn ghost" type="submit">Undo last</button>
+    </form>
+    <a class="btn ghost" href="{{ url_for('index') }}">Done</a>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,14 @@
+{# Half-star picker: 10 radio buttons (0.5 ... 5.0), styled as 5 stars. #}
+<div class="star-input" role="radiogroup" aria-label="Star rating">
+  {% for i in range(1, 11) %}
+    {% set v = i / 2 %}
+    <input type="radio" name="stars" id="star-{{ i }}" value="{{ v }}"
+           {% if selected and selected == v %}checked{% endif %}>
+    <label for="star-{{ i }}" class="half {{ 'left' if i % 2 else 'right' }}"
+           title="{{ v }} stars"><span class="sr">{{ v }} stars</span></label>
+  {% endfor %}
+</div>
+<p class="star-readout muted" data-min="{{ 100 }}" data-max="{{ 3000 }}">
+  <span class="readout-stars">No rating yet</span>
+  <span class="readout-elo"></span>
+</p>

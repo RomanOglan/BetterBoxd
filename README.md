@@ -1,0 +1,31 @@
+# Dynamic Movie Ranker
+
+Rank every movie you've seen with a chess-style Elo system.
+
+1. **Add a movie** and give it a star rating (0.5–5, half stars allowed).
+   That sets its starting score on a 100–3000 scale (0.5★ = 100, 5★ = 3000,
+   each half star ≈ 322 points).
+2. **Placement matches**: the new movie plays up to 5 head-to-heads against
+   movies with similar scores. You pick the better one; the winner gains points
+   and the loser drops, by how surprising the result was.
+3. **Play matches** any time to keep sharpening the list. New movies move a lot
+   (K = 96 for their first 5 matches, 48 up to 15, then 32), so they settle fast.
+
+Keyboard on the match screen: `←` / `→` pick a side, `↓` skips.
+You can undo the last match, re-rate a movie from scratch, or view the full match history.
+
+## Run it
+
+```bash
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python app.py
+```
+
+Then open http://localhost:5000. Data is stored in `instance/Movie.db` (SQLite).
+
+## Files
+
+- `elo.py`: star → score conversion, expected score, K-factor, rating updates
+- `app.py`: Flask app, models (`Movie`, `Match`), matchmaking and routes
+- `templates/`, `static/`: pages, styles, star picker and keyboard shortcuts
