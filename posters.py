@@ -24,8 +24,19 @@ class LookupError_(Exception):
     """Network/auth problem: worth retrying later (unlike 'no match')."""
 
 
+def _saved_windows_token():
+    """`setx TMDB_TOKEN ...` only reaches terminals opened afterwards, so also
+    read the saved value directly from the Windows user environment."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            return str(winreg.QueryValueEx(key, "TMDB_TOKEN")[0])
+    except (ImportError, OSError):
+        return ""
+
+
 def token():
-    return os.environ.get("TMDB_TOKEN", "").strip()
+    return (os.environ.get("TMDB_TOKEN") or _saved_windows_token()).strip()
 
 
 def enabled():
