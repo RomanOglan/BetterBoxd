@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Import from Letterboxd · Movie Ranker{% endblock %}
+{% block body %}
+<section class="import">
+  <h1>Import from Letterboxd</h1>
+  <p class="muted">Bring in every film you've already rated. Each one starts at the score
+    its stars give it (0.5★ = 100, 5★ = 3000), so your list is ranked straight away.</p>
+
+  <h2 class="section-heading"><span>1 · Export your data</span></h2>
+  <ol class="steps">
+    <li>Sign in at <a class="link" href="https://letterboxd.com/settings/data/" target="_blank" rel="noopener">letterboxd.com</a>
+      on a computer.</li>
+    <li>Open <strong>Settings → Data</strong> (the menu under your profile picture, then the <em>Data</em> tab).</li>
+    <li>Click <strong>Export your data</strong>. A <code>.zip</code> file downloads,
+      usually named <code>letterboxd-yourname-….zip</code>.</li>
+  </ol>
+  <p class="muted small">No need to unzip it. If you'd rather, you can upload
+    <code>ratings.csv</code> on its own, plus <code>watched.csv</code> to include films
+    you logged without rating.</p>
+
+  <h2 class="section-heading"><span>2 · Upload it here</span></h2>
+  <form method="post" enctype="multipart/form-data" class="stack upload">
+    <label class="dropzone">
+      <input type="file" name="export" accept=".zip,.csv" multiple required>
+      <span class="dropzone-text">Choose the .zip (or the CSV files)</span>
+    </label>
+    <button class="btn" type="submit">Import films</button>
+  </form>
+
+  <h2 class="section-heading"><span>What happens next</span></h2>
+  <ul class="steps plain">
+    <li>Films already in your list are skipped, so it's safe to import again later.</li>
+    <li>Films you logged but never rated are kept aside for you to rate or skip.</li>
+    <li>You can then play a quick round of matches to sort out films that share the same star rating.
+      It's optional, and you'll see how long it'll take first.</li>
+  </ul>
+</section>
+{% endblock %}

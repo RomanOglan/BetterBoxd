@@ -1,20 +1,27 @@
+import math
+import os
 import random
 from datetime import datetime, timezone
 
 from flask import Flask, flash, redirect, render_template, request, url_for
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, text
 
 import elo
+import letterboxd
 
 db = SQLAlchemy()
 app = Flask(__name__)
-app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///Movie.db"
+app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("MOVIE_RANKER_DB", "sqlite:///Movie.db")
 app.config["SECRET_KEY"] = "dev-movie-ranker"  # only used for flash messages
+app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024  # Letterboxd exports are small
 db.init_app(app)
 
 # How many matches a freshly added movie plays to find its spot.
 CALIBRATION_MATCHES = 5
+# Used for the "how long will re-ranking take" estimate.
+SECONDS_PER_MATCH = 5
+RERANK_OPTIONS = (1, 2)
 
 
 def utcnow():
@@ -24,12 +31,15 @@ def utcnow():
 class Movie(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(200), nullable=False)
+    year = db.Column(db.Integer, nullable=True)
+    letterboxd_uri = db.Column(db.String(200), nullable=True)
     stars = db.Column(db.Float, nullable=False)  # the star rating you entered
     rating = db.Column(db.Float, nullable=False)  # current Elo, 100-3000
     matches = db.Column(db.Integer, nullable=False, default=0)
     wins = db.Column(db.Integer, nullable=False, default=0)
     losses = db.Column(db.Integer, nullable=False, default=0)
     created = db.Column(db.DateTime, default=utcnow)
+    import_batch_id = db.Column(db.Integer, db.ForeignKey("import_batch.id"), nullable=True)
 
     @property
     def starting_rating(self):
@@ -63,8 +73,42 @@ class Match(db.Model):
     loser = db.relationship("Movie", foreign_keys=[loser_id])
 
 
+class ImportBatch(db.Model):
+    """One Letterboxd import, so its films can be re-ranked together."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    created = db.Column(db.DateTime, default=utcnow)
+    skipped = db.Column(db.Integer, nullable=False, default=0)  # already in your list
+    target = db.Column(db.Integer, nullable=True)  # re-rank matches per film, if chosen
+
+    movies = db.relationship("Movie", backref="import_batch", lazy=True)
+    pending = db.relationship("PendingFilm", backref="batch", lazy=True,
+                              cascade="all, delete-orphan")
+
+
+class PendingFilm(db.Model):
+    """A film you logged on Letterboxd without a rating, waiting for stars."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    batch_id = db.Column(db.Integer, db.ForeignKey("import_batch.id"), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    year = db.Column(db.Integer, nullable=True)
+    letterboxd_uri = db.Column(db.String(200), nullable=True)
+
+
+def migrate():
+    """Add columns that newer versions introduced to an existing Movie.db."""
+    existing = {row[1] for row in db.session.execute(text("PRAGMA table_info(movie)"))}
+    for column, kind in (("year", "INTEGER"), ("letterboxd_uri", "VARCHAR(200)"),
+                         ("import_batch_id", "INTEGER")):
+        if column not in existing:
+            db.session.execute(text(f"ALTER TABLE movie ADD COLUMN {column} {kind}"))
+    db.session.commit()
+
+
 with app.app_context():
     db.create_all()
+    migrate()
 
 
 @app.template_filter("starstr")
@@ -80,9 +124,16 @@ def hue(title):
     return sum(ord(ch) * (i + 1) for i, ch in enumerate(title.lower())) % 360
 
 
-@app.template_filter("barpct")
-def barpct(rating):
-    return round((rating - elo.MIN_RATING) / (elo.MAX_RATING - elo.MIN_RATING) * 100, 1)
+@app.template_filter("duration")
+def duration(seconds):
+    """Rough, friendly duration: 'under a minute', 'about 6 minutes', 'about 1 hr 10 min'."""
+    if seconds < 60:
+        return "under a minute"
+    minutes = round(seconds / 60)
+    if minutes < 60:
+        return f"about {minutes} minute{'s' if minutes != 1 else ''}"
+    hours, minutes = divmod(minutes, 60)
+    return f"about {hours} hr {minutes} min" if minutes else f"about {hours} hr"
 
 
 # ---------------------------------------------------------------- matchmaking
@@ -92,24 +143,34 @@ def calibration_rounds():
     return max(1, min(CALIBRATION_MATCHES, Movie.query.count() - 1))
 
 
-def times_played(a_id, b_id):
-    return Match.query.filter(
-        or_(
-            (Match.winner_id == a_id) & (Match.loser_id == b_id),
-            (Match.winner_id == b_id) & (Match.loser_id == a_id),
-        )
-    ).count()
+def opponents_faced(movie_id):
+    """{opponent_id: times played} for one movie, in a single query."""
+    counts = {}
+    rows = Match.query.with_entities(Match.winner_id, Match.loser_id).filter(
+        or_(Match.winner_id == movie_id, Match.loser_id == movie_id)
+    )
+    for w, l in rows:
+        other = l if w == movie_id else w
+        counts[other] = counts.get(other, 0) + 1
+    return counts
 
 
 def pick_opponent(movie, others):
-    """Pick a close-in-rating opponent, preferring ones not faced yet."""
+    """Pick a close-in-rating opponent, preferring ones not faced (much) yet."""
     if not others:
         return None
-    least_played = min(times_played(movie.id, o.id) for o in others)
-    fresh = [o for o in others if times_played(movie.id, o.id) == least_played]
+    faced = opponents_faced(movie.id)
+    least = min(faced.get(o.id, 0) for o in others)
+    fresh = [o for o in others if faced.get(o.id, 0) == least]
     fresh.sort(key=lambda o: abs(o.rating - movie.rating))
     # A little randomness among the closest few keeps matchups varied.
     return random.choice(fresh[:3])
+
+
+def shuffled(a, b):
+    pair = [a, b]
+    random.shuffle(pair)  # don't always put the same movie on the left
+    return tuple(pair)
 
 
 def pick_pair(focus=None):
@@ -125,10 +186,50 @@ def pick_pair(focus=None):
         focus = random.choice(pool)
 
     others = [m for m in movies if m.id != focus.id]
+    return shuffled(focus, pick_opponent(focus, others))
+
+
+# ---------------------------------------------------------------- re-ranking an import
+
+def estimate_matches(film_count, per_film):
+    """Each match counts for two films, so N films x k matches needs ~N*k/2 matches."""
+    return math.ceil(film_count * per_film / 2)
+
+
+def rerank_remaining(batch):
+    """Matches still needed until every imported film has played `target` times."""
+    short = sum(max(0, batch.target - m.matches) for m in batch.movies)
+    return math.ceil(short / 2)
+
+
+def rerank_pair(batch):
+    """Pair two imported films that still need matches, close in rating."""
+    needy = [m for m in batch.movies if m.matches < batch.target]
+    if not needy:
+        return None
+    fewest = min(m.matches for m in needy)
+    focus = random.choice([m for m in needy if m.matches == fewest])
+    # Prefer another film that still needs a match: one pick then counts for both.
+    others = [m for m in needy if m.id != focus.id]
+    if not others:
+        others = [m for m in Movie.query.all() if m.id != focus.id]
     opponent = pick_opponent(focus, others)
-    pair = [focus, opponent]
-    random.shuffle(pair)  # don't always put the new movie on the left
-    return tuple(pair)
+    return shuffled(focus, opponent) if opponent else None
+
+
+def record_match(winner, loser):
+    new_w, new_l = elo.play_match(winner.rating, loser.rating, winner.matches, loser.matches)
+    db.session.add(Match(
+        winner_id=winner.id, loser_id=loser.id,
+        winner_before=winner.rating, loser_before=loser.rating,
+        winner_after=new_w, loser_after=new_l,
+    ))
+    winner.rating, loser.rating = new_w, new_l
+    winner.matches += 1
+    loser.matches += 1
+    winner.wins += 1
+    loser.losses += 1
+    db.session.commit()
 
 
 # ---------------------------------------------------------------- routes
@@ -154,24 +255,41 @@ def parse_stars(raw):
     return stars if elo.valid_stars(stars) else None
 
 
+def parse_year(raw):
+    try:
+        year = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return year if 1870 <= year <= 2100 else None
+
+
+def find_existing(title, year):
+    """Same title (any case) and same year; a missing year matches any year."""
+    query = Movie.query.filter(func.lower(Movie.title) == title.strip().lower())
+    if year is not None:
+        query = query.filter(or_(Movie.year == year, Movie.year.is_(None)))
+    return query.first()
+
+
 @app.route("/add", methods=["GET", "POST"])
 def add():
     if request.method == "POST":
         title = request.form.get("title", "").strip()
+        year = parse_year(request.form.get("year"))
         stars = parse_stars(request.form.get("stars"))
 
         if not title:
             flash("Give the movie a title.", "error")
-            return render_template("add.html", title=title), 400
+            return render_template("add.html", title=title, year=year), 400
         if stars is None:
             flash("Pick a star rating (half stars are fine).", "error")
-            return render_template("add.html", title=title), 400
-        exists = Movie.query.filter(func.lower(Movie.title) == title.lower()).first()
+            return render_template("add.html", title=title, year=year), 400
+        exists = find_existing(title, year)
         if exists:
             flash(f"“{exists.title}” is already in your list.", "error")
-            return render_template("add.html", title=title), 400
+            return render_template("add.html", title=title, year=year), 400
 
-        movie = Movie(title=title, stars=stars, rating=elo.stars_to_elo(stars))
+        movie = Movie(title=title, year=year, stars=stars, rating=elo.stars_to_elo(stars))
         db.session.add(movie)
         db.session.commit()
 
@@ -182,14 +300,18 @@ def add():
         flash(f"Added “{title}” at {movie.rating:.0f}. Now a few matches to place it.", "info")
         return redirect(url_for("match", focus=movie.id, round=1))
 
-    return render_template("add.html", title="")
+    return render_template("add.html", title="", year=None)
 
 
 @app.route("/match", methods=["GET", "POST"])
 def match():
     focus_id = request.values.get("focus", type=int)
     round_no = request.values.get("round", type=int)
+    batch_id = request.values.get("batch", type=int)
     focus = db.session.get(Movie, focus_id) if focus_id else None
+    batch = db.session.get(ImportBatch, batch_id) if batch_id else None
+    if batch and not batch.target:
+        batch = None
 
     if request.method == "POST":
         winner = db.session.get(Movie, request.form.get("winner", type=int))
@@ -198,19 +320,10 @@ def match():
             flash("That match didn't make sense, here's a new one.", "error")
             return redirect(url_for("match"))
 
-        new_w, new_l = elo.play_match(winner.rating, loser.rating, winner.matches, loser.matches)
-        db.session.add(Match(
-            winner_id=winner.id, loser_id=loser.id,
-            winner_before=winner.rating, loser_before=loser.rating,
-            winner_after=new_w, loser_after=new_l,
-        ))
-        winner.rating, loser.rating = new_w, new_l
-        winner.matches += 1
-        loser.matches += 1
-        winner.wins += 1
-        loser.losses += 1
-        db.session.commit()
+        record_match(winner, loser)
 
+        if batch:
+            return redirect(url_for("match", batch=batch.id))
         if focus and round_no:
             if round_no >= calibration_rounds():
                 place = Movie.query.filter(Movie.rating > focus.rating).count() + 1
@@ -219,7 +332,23 @@ def match():
             return redirect(url_for("match", focus=focus.id, round=round_no + 1))
         return redirect(url_for("match"))
 
-    pair = pick_pair(focus)
+    # Hidden fields that keep the current mode going between matches.
+    carry = {}
+    progress = None
+    if batch:
+        pair = rerank_pair(batch)
+        if pair is None:
+            flash("Re-ranking done. Your imported films are sorted.", "info")
+            return redirect(url_for("index"))
+        carry = {"batch": batch.id}
+        total = estimate_matches(len(batch.movies), batch.target)
+        left = rerank_remaining(batch)
+        progress = {"done": max(0, total - left), "total": total, "left": left}
+    else:
+        pair = pick_pair(focus)
+        if focus and round_no:
+            carry = {"focus": focus.id, "round": round_no}
+
     if pair is None:
         flash("You need at least two movies to play a match.", "error")
         return redirect(url_for("add"))
@@ -228,7 +357,9 @@ def match():
         "match.html",
         a=pair[0], b=pair[1],
         focus=focus, round_no=round_no,
+        batch=batch, progress=progress, carry=carry,
         calibration=calibration_rounds(),
+        seconds_per_match=SECONDS_PER_MATCH,
         expected_a=elo.expected_score(pair[0].rating, pair[1].rating),
     )
 
@@ -288,6 +419,127 @@ def delete(id):
 def history():
     matches = Match.query.order_by(Match.id.desc()).limit(200).all()
     return render_template("history.html", matches=matches)
+
+
+# ---------------------------------------------------------------- Letterboxd import
+
+@app.route("/import", methods=["GET", "POST"])
+def import_letterboxd():
+    if request.method == "GET":
+        return render_template("import.html")
+
+    uploads = [(f.filename or "", f.read()) for f in request.files.getlist("export") if f.filename]
+    if not uploads:
+        flash("Choose your Letterboxd export file first.", "error")
+        return render_template("import.html"), 400
+    try:
+        rated, unrated = letterboxd.read_files(uploads)
+    except letterboxd.ExportError as e:
+        flash(str(e), "error")
+        return render_template("import.html"), 400
+
+    # Look up what's already in your list once, instead of per film.
+    by_title = {}
+    for title, year in Movie.query.with_entities(Movie.title, Movie.year):
+        by_title.setdefault(title.strip().lower(), set()).add(year)
+
+    def already_have(film):
+        years = by_title.get(film["title"].lower())
+        return years is not None and (film["year"] in years or None in years or film["year"] is None)
+
+    batch = ImportBatch(skipped=0)
+    db.session.add(batch)
+    for film in rated:
+        if already_have(film):
+            batch.skipped += 1
+            continue
+        db.session.add(Movie(
+            title=film["title"], year=film["year"], letterboxd_uri=film["uri"],
+            stars=film["stars"], rating=elo.stars_to_elo(film["stars"]),
+            import_batch=batch,
+        ))
+    for film in unrated:
+        if already_have(film):
+            batch.skipped += 1
+            continue
+        db.session.add(PendingFilm(batch=batch, title=film["title"], year=film["year"],
+                                   letterboxd_uri=film["uri"]))
+    db.session.commit()
+
+    if not batch.movies and not batch.pending:
+        flash(f"Nothing new to import: all {batch.skipped} films are already in your list.", "info")
+        return redirect(url_for("index"))
+    return redirect(url_for("import_summary", id=batch.id))
+
+
+@app.route("/import/<int:id>")
+def import_summary(id):
+    batch = db.get_or_404(ImportBatch, id)
+    count = len(batch.movies)
+    options = [
+        {
+            "per_film": k,
+            "matches": estimate_matches(count, k),
+            "seconds": estimate_matches(count, k) * SECONDS_PER_MATCH,
+        }
+        for k in RERANK_OPTIONS
+    ]
+    by_stars = {}
+    for m in batch.movies:
+        by_stars[m.stars] = by_stars.get(m.stars, 0) + 1
+    return render_template(
+        "import_summary.html",
+        batch=batch, count=count, options=options,
+        seconds_per_match=SECONDS_PER_MATCH,
+        biggest_tie=max(by_stars.values(), default=0),
+        can_match=Movie.query.count() >= 2,
+    )
+
+
+@app.route("/import/<int:id>/rerank", methods=["POST"])
+def import_rerank(id):
+    batch = db.get_or_404(ImportBatch, id)
+    per_film = request.form.get("per_film", type=int)
+    if per_film not in RERANK_OPTIONS:
+        flash("Pick how many matches per film.", "error")
+        return redirect(url_for("import_summary", id=id))
+    # Count from the films' current matches, so a second run adds more.
+    batch.target = per_film + min((m.matches for m in batch.movies), default=0)
+    db.session.commit()
+    return redirect(url_for("match", batch=batch.id))
+
+
+@app.route("/import/<int:id>/unrated", methods=["GET", "POST"])
+def import_unrated(id):
+    batch = db.get_or_404(ImportBatch, id)
+
+    if request.method == "POST":
+        film = db.session.get(PendingFilm, request.form.get("film", type=int))
+        if film is None or film.batch_id != batch.id:
+            return redirect(url_for("import_unrated", id=id))
+        if request.form.get("action") == "skip_all":
+            for p in list(batch.pending):
+                db.session.delete(p)
+            db.session.commit()
+            return redirect(url_for("import_summary", id=id))
+        if request.form.get("action") != "skip":
+            stars = parse_stars(request.form.get("stars"))
+            if stars is None:
+                flash("Pick a star rating, or skip this one.", "error")
+                return redirect(url_for("import_unrated", id=id))
+            db.session.add(Movie(
+                title=film.title, year=film.year, letterboxd_uri=film.letterboxd_uri,
+                stars=stars, rating=elo.stars_to_elo(stars), import_batch=batch,
+            ))
+        db.session.delete(film)
+        db.session.commit()
+        return redirect(url_for("import_unrated", id=id))
+
+    film = PendingFilm.query.filter_by(batch_id=batch.id).order_by(PendingFilm.id).first()
+    if film is None:
+        return redirect(url_for("import_summary", id=id))
+    return render_template("import_unrated.html", batch=batch, film=film,
+                           left=len(batch.pending))
 
 
 if __name__ == "__main__":

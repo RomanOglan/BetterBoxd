@@ -2,7 +2,11 @@
 {% block title %}Which is better? · Movie Ranker{% endblock %}
 {% block body %}
 <section class="match">
-  {% if focus and round_no %}
+  {% if progress %}
+    <p class="eyebrow">Re-ranking your import · <strong>{{ progress.done + 1 }} of ~{{ progress.total }}</strong>
+      · {{ (progress.left * seconds_per_match)|duration }} left</p>
+    <div class="progress"><span style="width: {{ (progress.done / progress.total * 100) if progress.total else 0 }}%"></span></div>
+  {% elif focus and round_no %}
     <p class="eyebrow">Placing <strong>{{ focus.title }}</strong> · {{ round_no }} of {{ calibration }}</p>
   {% else %}
     <p class="eyebrow">Head to head</p>
@@ -15,13 +19,12 @@
       <form method="post" class="contender-form">
         <input type="hidden" name="winner" value="{{ pick.id }}">
         <input type="hidden" name="loser" value="{{ other.id }}">
-        {% if focus and round_no %}
-          <input type="hidden" name="focus" value="{{ focus.id }}">
-          <input type="hidden" name="round" value="{{ round_no }}">
-        {% endif %}
+        {% for name, value in carry.items() %}
+          <input type="hidden" name="{{ name }}" value="{{ value }}">
+        {% endfor %}
         <button type="submit" class="contender" data-key="{{ side }}">
           {% include "_poster.html" %}
-          <span class="contender-title">{{ pick.title }}</span>
+          <span class="contender-title">{{ pick.title }}{% if pick.year %} <span class="year">{{ pick.year }}</span>{% endif %}</span>
           <span class="contender-meta">
             <span class="stars">{{ pick.stars|starstr }}</span>
             &nbsp;{{ pick.rating|round|int }} · {{ pick.wins }}–{{ pick.losses }}
@@ -38,11 +41,11 @@
   </p>
 
   <div class="row center">
-    <a class="btn ghost" href="{{ url_for('match', focus=focus.id if focus else None, round=round_no) }}">Skip</a>
+    <a class="btn ghost" href="{{ url_for('match', **carry) }}">Skip</a>
     <form method="post" action="{{ url_for('undo') }}">
       <button class="btn ghost" type="submit">Undo last</button>
     </form>
-    <a class="btn ghost" href="{{ url_for('index') }}">Done</a>
+    <a class="btn ghost" href="{{ url_for('index') }}">{{ 'Stop here' if progress else 'Done' }}</a>
   </div>
 </section>
 {% endblock %}

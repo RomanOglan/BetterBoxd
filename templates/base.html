@@ -14,6 +14,7 @@
         <a href="{{ url_for('index') }}" class="{{ 'active' if request.endpoint == 'index' }}">Rankings</a>
         <a href="{{ url_for('match') }}" class="{{ 'active' if request.endpoint == 'match' }}">Matches</a>
         <a href="{{ url_for('history') }}" class="{{ 'active' if request.endpoint == 'history' }}">History</a>
+        <a href="{{ url_for('import_letterboxd') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('import') }}">Import</a>
         <a class="btn small" href="{{ url_for('add') }}">+ Log</a>
       </nav>
     </header>

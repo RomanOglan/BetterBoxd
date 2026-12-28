@@ -266,3 +266,47 @@ label, .label {
   .rank-row .poster { width: 40px; }
   .rank-actions { grid-column: 3 / -1; opacity: 1; }
 }
+
+/* ------------------------------------------------ import */
+.year { font-family: var(--sans); font-weight: 400; font-size: .7em; color: var(--text-soft); }
+.link { color: var(--blue); }
+.link:hover { color: var(--bright); }
+input.short { width: 90px; }
+code { font: 12px ui-monospace, Consolas, monospace; background: #2c3440; color: var(--heading); padding: 1px 5px; border-radius: 3px; }
+
+.import { max-width: 640px; margin: 0 auto; }
+.import p { margin: 10px 0; }
+.import strong { color: var(--heading); font-weight: 600; }
+.steps { margin: 12px 0; padding-left: 20px; }
+.steps li { margin: 6px 0; }
+.steps.plain { list-style: square; }
+
+.upload { margin-top: 14px; align-items: flex-start; }
+.dropzone {
+  display: flex; flex-direction: column; gap: 8px; width: 100%;
+  padding: 20px; margin: 0;
+  border: 1px dashed var(--line-strong); border-radius: 4px;
+  text-transform: none; letter-spacing: 0; font-size: 13px; cursor: pointer;
+}
+.dropzone:hover { border-color: var(--text); }
+.dropzone input { color: var(--text); font: 13px var(--sans); }
+.dropzone-text { color: var(--text-soft); }
+
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0 8px; }
+.choice {
+  display: flex; flex-direction: column; gap: 6px; align-items: flex-start;
+  padding: 14px; background: var(--bg-raised); border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.choice .btn { margin-top: auto; }
+.choice-head { font-size: 12px; letter-spacing: .075em; text-transform: uppercase; color: var(--text); }
+.choice-num { font-family: var(--serif); font-weight: 700; font-size: 30px; color: var(--bright); line-height: 1.1; }
+.choice-num span { font-family: var(--sans); font-weight: 400; font-size: 12px; color: var(--text-soft); }
+.choice .muted.small:last-of-type { margin-bottom: 8px; }
+
+.progress { height: 2px; background: var(--line); margin: 8px auto 0; max-width: 240px; }
+.progress span { display: block; height: 100%; background: var(--green); }
+
+@media (max-width: 640px) {
+  .choices { grid-template-columns: 1fr; }
+}

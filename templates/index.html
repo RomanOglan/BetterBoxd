@@ -10,6 +10,7 @@
       <a class="btn" href="{{ url_for('match') }}">Play matches</a>
     {% endif %}
     <a class="btn ghost" href="{{ url_for('add') }}">Log a film</a>
+    <a class="btn ghost" href="{{ url_for('import_letterboxd') }}">Import from Letterboxd</a>
   </div>
 </section>
 
@@ -36,7 +37,7 @@
         {% include "_poster.html" %}
         <div class="rank-main">
           <div class="rank-title">
-            <a href="{{ url_for('edit', id=m.id) }}">{{ m.title }}</a>
+            <a href="{{ url_for('edit', id=m.id) }}">{{ m.title }}</a>{% if m.year %} <span class="year">{{ m.year }}</span>{% endif %}
             {% if m.provisional %}<span class="tag" title="Fewer than 5 matches, still settling">Placing</span>{% endif %}
           </div>
           <div class="rank-meta">
@@ -47,6 +48,7 @@
         <div class="rank-actions">
           <a href="{{ url_for('match', focus=m.id) }}">Match</a>
           <a href="{{ url_for('edit', id=m.id) }}">Edit</a>
+          {% if m.letterboxd_uri %}<a href="{{ m.letterboxd_uri }}" target="_blank" rel="noopener">Letterboxd</a>{% endif %}
           <form method="post" action="{{ url_for('delete', id=m.id) }}"
                 onsubmit="return confirm('Delete “{{ m.title|e }}” and its match history?');">
             <button type="submit" class="linkish danger">Delete</button>
@@ -59,7 +61,10 @@
 {% else %}
   <div class="empty center">
     <p>No films logged yet.</p>
-    <a class="btn" href="{{ url_for('add') }}">Log your first film</a>
+    <div class="row center">
+      <a class="btn" href="{{ url_for('import_letterboxd') }}">Import from Letterboxd</a>
+      <a class="btn ghost" href="{{ url_for('add') }}">Log a film by hand</a>
+    </div>
   </div>
 {% endif %}
 {% endblock %}

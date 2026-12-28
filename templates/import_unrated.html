@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Rate {{ film.title }} · Movie Ranker{% endblock %}
+{% block body %}
+<section class="card narrow">
+  <p class="eyebrow" style="text-align:left">Unrated from Letterboxd · {{ left }} left</p>
+  <h1>{{ film.title }}{% if film.year %} <span class="year">{{ film.year }}</span>{% endif %}</h1>
+  <p class="muted">You logged this without stars. How would you rate it?</p>
+
+  <form method="post" class="stack">
+    <input type="hidden" name="film" value="{{ film.id }}">
+    {% set selected = None %}
+    {% include "_star_input.html" %}
+    <div class="row">
+      <button class="btn" type="submit" name="action" value="rate">Save rating</button>
+      <button class="btn ghost" type="submit" name="action" value="skip" formnovalidate>Skip</button>
+      <button class="btn ghost" type="submit" name="action" value="skip_all" formnovalidate>Skip all {{ left }}</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

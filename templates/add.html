@@ -4,12 +4,17 @@
 <section class="card narrow">
   <h1>Log a film</h1>
   <p class="muted">Give it a quick star rating. That sets its starting score
-    (0.5★ = 100, 5★ = 3000); then a few head-to-head matches find its exact spot.</p>
+    (0.5★ = 100, 5★ = 3000); then a few head-to-head matches find its exact spot.
+    Got a Letterboxd account? <a class="link" href="{{ url_for('import_letterboxd') }}">Import everything at once</a>.</p>
 
   <form method="post" class="stack">
     <label for="title">Title</label>
     <input id="title" name="title" type="text" value="{{ title }}" required autofocus
            placeholder="e.g. The Godfather" maxlength="200">
+
+    <label for="year">Year <span class="muted">(optional)</span></label>
+    <input id="year" name="year" type="text" inputmode="numeric" pattern="[0-9]{4}"
+           value="{{ year or '' }}" placeholder="1972" maxlength="4" class="short">
 
     <span class="label">Your rating</span>
     {% set selected = None %}

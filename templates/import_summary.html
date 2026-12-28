@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Import complete · Movie Ranker{% endblock %}
+{% block body %}
+<section class="import">
+  <h1>Imported {{ count }} film{{ '' if count == 1 else 's' }}</h1>
+  <p class="muted">
+    {% if batch.skipped %}{{ batch.skipped }} already in your list, skipped. {% endif %}
+    They're ranked by your Letterboxd stars for now.
+  </p>
+
+  {% if batch.pending %}
+    <h2 class="section-heading"><span>{{ batch.pending|length }} logged without a rating</span></h2>
+    <p>These were in your diary but never got stars. Rate them to include them, or skip.</p>
+    <div class="row">
+      <a class="btn" href="{{ url_for('import_unrated', id=batch.id) }}">Rate them now</a>
+    </div>
+  {% endif %}
+
+  {% if count and can_match %}
+    <h2 class="section-heading"><span>Re-rank with a few matches?</span></h2>
+    <p>Star ratings leave lots of ties{% if biggest_tie > 1 %}: your biggest group is
+      {{ biggest_tie }} films on the same rating{% endif %}. A short round of head-to-heads
+      sorts them out. Each match counts for both films, so it's about half as many matches as films.</p>
+
+    <div class="choices">
+      {% for o in options %}
+        <form method="post" action="{{ url_for('import_rerank', id=batch.id) }}" class="choice">
+          <input type="hidden" name="per_film" value="{{ o.per_film }}">
+          <div class="choice-head">{{ o.per_film }} match{{ '' if o.per_film == 1 else 'es' }} per film</div>
+          <div class="choice-num">{{ o.matches }} <span>matches</span></div>
+          <div class="muted small">{{ o.seconds|duration }} at ~{{ seconds_per_match }}s a pick</div>
+          <div class="muted small">{{ 'A light touch: breaks most ties.' if o.per_film == 1 else 'More accurate: each film meets two rivals.' }}</div>
+          <button class="btn" type="submit">Yes, start</button>
+        </form>
+      {% endfor %}
+      <div class="choice">
+        <div class="choice-head">Not now</div>
+        <div class="choice-num">0 <span>matches</span></div>
+        <div class="muted small">Keep the star order. You can play matches any time
+          from the Matches tab.</div>
+        <a class="btn ghost" href="{{ url_for('index') }}">No, see rankings</a>
+      </div>
+    </div>
+    <p class="muted small">You can stop part-way and your picks are kept.</p>
+  {% else %}
+    <div class="row" style="margin-top: 20px">
+      <a class="btn ghost" href="{{ url_for('index') }}">See rankings</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
