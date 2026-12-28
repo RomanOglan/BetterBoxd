@@ -3,8 +3,8 @@
 Rank every movie you've seen with a chess-style Elo system.
 
 1. **Add a movie** and give it a star rating (0.5–5, half stars allowed).
-   That sets its starting score on a 100–3000 scale (0.5★ = 100, 5★ = 3000,
-   each half star ≈ 322 points).
+   That sets its starting score (0.5★ = 100, 5★ = 2750, each half star ≈ 294
+   points). Scores can climb to 3000, so a 5★ film that beats another 5★ still gains.
 2. **Placement matches**: the new movie plays up to 5 head-to-heads against
    movies with similar scores. You pick the better one; the winner gains points
    and the loser drops, by how surprising the result was.

@@ -41,7 +41,7 @@ class Movie(db.Model):
     year = db.Column(db.Integer, nullable=True)
     letterboxd_uri = db.Column(db.String(200), nullable=True)
     stars = db.Column(db.Float, nullable=False)  # the star rating you entered
-    rating = db.Column(db.Float, nullable=False)  # current Elo, 100-3000
+    rating = db.Column(db.Float, nullable=False)  # current Elo, 100-3000 (5 stars starts at 2750)
     matches = db.Column(db.Integer, nullable=False, default=0)
     wins = db.Column(db.Integer, nullable=False, default=0)
     losses = db.Column(db.Integer, nullable=False, default=0)
@@ -135,6 +135,21 @@ def migrate():
     existing = {row[1] for row in db.session.execute(text("PRAGMA table_info(match)"))}
     if "draw" not in existing:
         db.session.execute(text("ALTER TABLE match ADD COLUMN draw BOOLEAN NOT NULL DEFAULT 0"))
+    db.session.commit()
+
+    # Version 1: 5 stars now starts at 2750 instead of 3000. Rescale existing
+    # scores (and match history, so undo still lines up) exactly once.
+    version = db.session.execute(text("PRAGMA user_version")).scalar() or 0
+    if version < 1:
+        for movie in Movie.query.all():
+            movie.rating = elo.rescale_from_old(movie.rating)
+        for m in Match.query.all():
+            m.winner_before = elo.rescale_from_old(m.winner_before)
+            m.winner_after = elo.rescale_from_old(m.winner_after)
+            m.loser_before = elo.rescale_from_old(m.loser_before)
+            m.loser_after = elo.rescale_from_old(m.loser_after)
+        db.session.commit()
+        db.session.execute(text("PRAGMA user_version = 1"))
     db.session.commit()
     # One row per film: the database itself refuses a second copy.
     try:

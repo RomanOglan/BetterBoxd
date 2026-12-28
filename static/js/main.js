@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------- star picker
 // Mirrors elo.stars_to_elo so you can see the starting score as you pick.
 function starsToElo(stars) {
-  return Math.round(100 + ((stars - 0.5) / 4.5) * 2900);
+  return Math.round(100 + ((stars - 0.5) / 4.5) * 2650);
 }
 
 document.querySelectorAll(".star-input").forEach((group) => {

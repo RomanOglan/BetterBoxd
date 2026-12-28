@@ -1,14 +1,17 @@
 """Elo math for ranking movies, chess-style.
 
 Scale: every movie lives between MIN_RATING (100) and MAX_RATING (3000).
-A star rating (0.5 - 5.0, half stars allowed) is mapped linearly onto that
-scale to give a new movie its starting rating; head-to-head "matches" then
-refine it.
+A star rating (0.5 - 5.0, half stars allowed) is mapped linearly onto
+100 - 2750 to give a new movie its starting rating; head-to-head "matches"
+then refine it. 5 stars starts below the 3000 cap, so a 5-star film that
+beats another 5-star film still gains points.
 """
 import math
 
 MIN_RATING = 100
 MAX_RATING = 3000
+# Where a 5-star film starts: 250 points of headroom below MAX_RATING.
+TOP_START = 2750
 MIN_STARS = 0.5
 MAX_STARS = 5.0
 
@@ -23,19 +26,19 @@ def valid_stars(stars):
 
 
 def stars_to_elo(stars):
-    """Convert 0.5-5 stars to a 100-3000 rating (0.5 -> 100, 5 -> 3000).
+    """Convert 0.5-5 stars to a starting rating (0.5 -> 100, 5 -> 2750).
 
-    Each half star is worth ~322 points.
+    Each half star is worth ~294 points.
     """
     if not valid_stars(stars):
         raise ValueError("Stars must be between 0.5 and 5 in half-star steps")
     fraction = (stars - MIN_STARS) / (MAX_STARS - MIN_STARS)
-    return round(MIN_RATING + fraction * (MAX_RATING - MIN_RATING))
+    return round(MIN_RATING + fraction * (TOP_START - MIN_RATING))
 
 
 def elo_to_stars(rating):
     """Inverse of stars_to_elo, rounded to the nearest half star."""
-    fraction = (rating - MIN_RATING) / (MAX_RATING - MIN_RATING)
+    fraction = (rating - MIN_RATING) / (TOP_START - MIN_RATING)
     stars = MIN_STARS + fraction * (MAX_STARS - MIN_STARS)
     stars = round(stars * 2) / 2
     return min(MAX_STARS, max(MIN_STARS, stars))
@@ -84,3 +87,12 @@ def play_draw(rating_a, rating_b, matches_a, matches_b):
     new_a = rating_a + k_factor(matches_a) * (0.5 - expected_a)
     new_b = rating_b + k_factor(matches_b) * (0.5 - (1 - expected_a))
     return clamp(new_a), clamp(new_b)
+
+
+OLD_TOP_START = 3000  # 5 stars used to start at the cap
+
+
+def rescale_from_old(rating):
+    """Map a rating from the old scale (5 stars = 3000) onto the new one
+    (5 stars = 2750), keeping every film's order and relative gaps."""
+    return MIN_RATING + (rating - MIN_RATING) * (TOP_START - MIN_RATING) / (OLD_TOP_START - MIN_RATING)
