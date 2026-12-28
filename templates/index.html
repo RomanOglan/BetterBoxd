@@ -38,12 +38,20 @@
   </form>
 {% endif %}
 
+{% if swap_from %}
+  <div class="swap-bar">
+    <span>Swapping <strong>{{ swap_from.title }}</strong> (#{{ swap_from|rank }}, {{ swap_from.rating|round|int }}).
+      Pick the film it should trade places with.</span>
+    <a class="btn ghost small" href="{{ url_for('index') }}#movie-{{ swap_from.id }}">Cancel</a>
+  </div>
+{% endif %}
+
 {% if movies %}
   {% set poster_size = 'w154' %}
-  <ol class="rankings">
+  <ol class="rankings{{ ' swapping' if swap_from }}">
     {% for m in movies %}
       {% set movie = m %}
-      <li class="rank-row">
+      <li class="rank-row{{ ' swap-source' if swap_from and swap_from.id == m.id }}" id="movie-{{ m.id }}">
         <span class="rank">{{ loop.index }}</span>
         {% include "_poster.html" %}
         <div class="rank-main">
@@ -56,7 +64,22 @@
             {% if m.current_stars != m.stars %}now playing like {{ m.current_stars }} · {% endif %}{{ m|record }}
           </div>
         </div>
+        {% if swap_from %}
+        <div class="rank-actions swap-actions">
+          {% if swap_from.id == m.id %}
+            <span class="swap-label">Selected</span>
+          {% else %}
+            <form method="post" action="{{ url_for('swap') }}"
+                  data-confirm="Swap “{{ swap_from.title }}” (#{{ swap_from|rank }}, {{ swap_from.rating|round|int }}) and “{{ m.title }}” (#{{ loop.index }}, {{ m.rating|round|int }})?&#10;&#10;They trade scores and places. Stars and match records stay with each film. Swap them again to undo.">
+              <input type="hidden" name="a" value="{{ swap_from.id }}">
+              <input type="hidden" name="b" value="{{ m.id }}">
+              <button type="submit" class="btn small swap-btn">Swap with this</button>
+            </form>
+          {% endif %}
+        </div>
+        {% else %}
         <div class="rank-actions">
+          <a href="{{ url_for('index', swap=m.id) }}#movie-{{ m.id }}">Swap</a>
           <a href="{{ url_for('match', focus=m.id) }}">Match</a>
           <a href="{{ url_for('edit', id=m.id) }}">Edit</a>
           {% if m.letterboxd_uri %}<a href="{{ m.letterboxd_uri }}" target="_blank" rel="noopener">Letterboxd</a>{% endif %}
@@ -65,6 +88,7 @@
             <button type="submit" class="linkish danger">Delete</button>
           </form>
         </div>
+        {% endif %}
         <span class="elo">{{ m.rating|round|int }}<small>Elo</small></span>
       </li>
     {% endfor %}

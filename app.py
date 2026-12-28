@@ -420,9 +420,11 @@ def index():
     movies = Movie.query.order_by(Movie.rating.desc(), Movie.title).all()
     total_matches = Match.query.count()
     last_match = Match.query.order_by(Match.id.desc()).first()
+    swap_id = request.args.get("swap", type=int)
     return render_template(
         "index.html",
         movies=movies,
+        swap_from=db.session.get(Movie, swap_id) if swap_id else None,
         unchecked_posters=sum(1 for m in movies if not m.poster_checked),
         total_matches=total_matches,
         last_match=last_match,
@@ -594,7 +596,7 @@ def undo():
         return redirect(url_for("index"))
     if (last.winner.rating != last.winner_after or last.loser.rating != last.loser_after
             or last.winner.matches < 1 or last.loser.matches < 1):
-        flash("Can't undo that match: one of the films was re-rated since.", "error")
+        flash("Can't undo that match: one of the films was re-rated or swapped since.", "error")
         return redirect(request.referrer or url_for("index"))
 
     last.winner.rating = last.winner_before
@@ -659,6 +661,27 @@ def edit(id):
         db.session.commit()
         return redirect(url_for("index"))
     return render_template("edit.html", movie=movie, rank=rank_of(movie))
+
+
+@app.route("/swap", methods=["POST"])
+def swap():
+    """Trade two films' scores (and so their places in the rankings).
+
+    For when the matches got it wrong and you know which belongs higher.
+    Each film keeps its own stars and match record; only the scores move.
+    Swapping the same two films again puts them back.
+    """
+    a = db.session.get(Movie, request.form.get("a", type=int))
+    b = db.session.get(Movie, request.form.get("b", type=int))
+    if a is None or b is None or a.id == b.id:
+        flash("Pick two different films to swap.", "error")
+        return redirect(url_for("index"))
+    rank_a, rank_b = rank_of(a), rank_of(b)
+    a.rating, b.rating = b.rating, a.rating
+    db.session.commit()
+    flash(f"Swapped “{a.title}” (#{rank_a} → #{rank_b}) and “{b.title}” (#{rank_b} → #{rank_a}). "
+          "Swap them again to undo.", "info")
+    return redirect(url_for("index") + f"#movie-{a.id}")
 
 
 @app.route("/delete/<int:id>", methods=["POST"])
