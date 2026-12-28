@@ -6,6 +6,47 @@
   <p class="muted">Bring in every film you've already rated. Each one starts at the score
     its stars give it (0.5★ = 100, 5★ = 3000), so your list is ranked straight away.</p>
 
+  {% if unfinished %}
+    <h2 class="section-heading"><span>Pick up where you left off</span></h2>
+    {% for info in unfinished %}
+      <div class="resume-card">
+        <div class="resume-main">
+          <div class="resume-title">Import of {{ info.films }} film{{ '' if info.films == 1 else 's' }}
+            <span class="muted small">· {{ info.batch.created.strftime('%b %d, %Y') }}</span></div>
+          <ul class="resume-todo">
+            {% if info.rerank == 'in_progress' %}
+              <li><strong>{{ info.left }} matches left</strong> of ~{{ info.total }} · {{ info.seconds|duration }} to go
+                <div class="progress wide"><span style="width: {{ (info.done / info.total * 100) if info.total else 0 }}%"></span></div></li>
+            {% elif info.rerank == 'not_started' and info.films %}
+              <li>Not re-ranked yet</li>
+            {% endif %}
+            {% if info.unrated %}<li>{{ info.unrated }} film{{ '' if info.unrated == 1 else 's' }} waiting for a rating</li>{% endif %}
+            {% if info.changed %}<li>{{ info.changed }} changed Letterboxd rating{{ '' if info.changed == 1 else 's' }} to review</li>{% endif %}
+          </ul>
+        </div>
+        <div class="resume-actions">
+          {% if info.rerank == 'in_progress' %}
+            <a class="btn" href="{{ url_for('match', batch=info.batch.id) }}">Resume ranking</a>
+          {% elif info.rerank == 'not_started' and info.films %}
+            <a class="btn" href="{{ url_for('import_summary', id=info.batch.id) }}">Start ranking</a>
+          {% endif %}
+          {% if info.unrated %}
+            <a class="btn ghost" href="{{ url_for('import_unrated', id=info.batch.id) }}">Rate {{ info.unrated }}</a>
+          {% endif %}
+          {% if info.changed %}
+            <a class="btn ghost" href="{{ url_for('import_summary', id=info.batch.id) }}">Review changes</a>
+          {% endif %}
+          <form method="post" action="{{ url_for('import_dismiss', id=info.batch.id) }}"
+                data-confirm="Mark this import as finished? Your rankings stay as they are, but any matches left and unrated films are dropped from this list.">
+            <button class="linkish small" type="submit">Mark finished</button>
+          </form>
+        </div>
+      </div>
+    {% endfor %}
+    <h2 class="section-heading"><span>Or import again</span></h2>
+    <p class="muted small">Films already in your list are skipped, and changed ratings are shown for you to review.</p>
+  {% endif %}
+
   <h2 class="section-heading"><span>1 · Export your data</span></h2>
   <ol class="steps">
     <li>Sign in at <a class="link" href="https://letterboxd.com/settings/data/" target="_blank" rel="noopener">letterboxd.com</a>

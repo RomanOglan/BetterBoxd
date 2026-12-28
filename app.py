@@ -267,6 +267,28 @@ def rerank_remaining(batch):
     return math.ceil(short / 2)
 
 
+def import_progress(batch):
+    """Where an import stands, for the resume list and summary page."""
+    unrated = sum(1 for p in batch.pending if p.movie_id is None)
+    changed = sum(1 for p in batch.pending if p.movie_id is not None)
+    info = {"batch": batch, "films": len(batch.movies), "unrated": unrated,
+            "changed": changed, "left": 0, "done": 0, "total": 0, "seconds": 0}
+    if batch.target is None:
+        info["rerank"] = "not_started"
+    elif batch.target == 0:
+        info["rerank"] = "dismissed"
+    else:
+        info["total"] = estimate_matches(len(batch.movies), batch.target)
+        info["left"] = rerank_remaining(batch)
+        info["done"] = max(0, info["total"] - info["left"])
+        info["seconds"] = info["left"] * SECONDS_PER_MATCH
+        info["rerank"] = "in_progress" if info["left"] else "done"
+    can_rank = info["films"] and Movie.query.count() >= 2
+    info["unfinished"] = bool(
+        unrated or changed or (can_rank and info["rerank"] in ("in_progress", "not_started")))
+    return info
+
+
 def rerank_pair(batch):
     """Pair two imported films that still need matches, close in rating."""
     needy = [m for m in batch.movies if m.matches < batch.target]
@@ -573,17 +595,20 @@ def posters_fetch():
 @app.route("/import", methods=["GET", "POST"])
 def import_letterboxd():
     if request.method == "GET":
-        return render_template("import.html")
+        unfinished = [info for info in map(import_progress,
+                                           ImportBatch.query.order_by(ImportBatch.id.desc()))
+                      if info["unfinished"]]
+        return render_template("import.html", unfinished=unfinished)
 
     uploads = [(f.filename or "", f.read()) for f in request.files.getlist("export") if f.filename]
     if not uploads:
         flash("Choose your Letterboxd export file first.", "error")
-        return render_template("import.html"), 400
+        return render_template("import.html", unfinished=[]), 400
     try:
         rated, unrated = letterboxd.read_files(uploads)
     except letterboxd.ExportError as e:
         flash(str(e), "error")
-        return render_template("import.html"), 400
+        return render_template("import.html", unfinished=[]), 400
 
     # Look up what's already in your list once, instead of per film.
     by_title = {}
@@ -646,7 +671,7 @@ def import_summary(id):
         by_stars[m.stars] = by_stars.get(m.stars, 0) + 1
     return render_template(
         "import_summary.html",
-        batch=batch, count=count, options=options,
+        batch=batch, count=count, options=options, progress=import_progress(batch),
         unrated=[p for p in batch.pending if p.movie_id is None],
         changed=[p for p in batch.pending if p.movie_id is not None],
         seconds_per_match=SECONDS_PER_MATCH,
@@ -666,6 +691,27 @@ def import_rerank(id):
     batch.target = per_film + min((m.matches for m in batch.movies), default=0)
     db.session.commit()
     return redirect(url_for("match", batch=batch.id))
+
+
+@app.route("/import/<int:id>/pause")
+def import_pause(id):
+    db.get_or_404(ImportBatch, id)
+    flash("Progress saved. Pick up where you left off any time from Import.", "info")
+    return redirect(url_for("index"))
+
+
+@app.route("/import/<int:id>/dismiss", methods=["POST"])
+def import_dismiss(id):
+    """Stop showing an import as unfinished: no re-rank, drop open questions."""
+    batch = db.get_or_404(ImportBatch, id)
+    batch.target = 0  # 0 = re-ranking closed (None = never started)
+    for p in list(batch.pending):
+        if p.movie_id is not None:
+            batch.skipped += 1  # same as "Keep mine"
+        db.session.delete(p)
+    db.session.commit()
+    flash("Import marked as finished. Your rankings are unchanged.", "info")
+    return redirect(url_for("import_letterboxd"))
 
 
 @app.route("/import/<int:id>/changed", methods=["POST"])

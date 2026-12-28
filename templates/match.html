@@ -45,7 +45,11 @@
     <form method="post" action="{{ url_for('undo') }}">
       <button class="btn ghost" type="submit">Undo last</button>
     </form>
-    <a class="btn ghost" href="{{ url_for('index') }}">{{ 'Stop here' if progress else 'Done' }}</a>
+    {% if progress %}
+      <a class="btn ghost" href="{{ url_for('import_pause', id=batch.id) }}">Stop here · resume later</a>
+    {% else %}
+      <a class="btn ghost" href="{{ url_for('index') }}">Done</a>
+    {% endif %}
   </div>
 </section>
 {% endblock %}

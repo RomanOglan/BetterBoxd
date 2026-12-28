@@ -35,8 +35,22 @@
     </div>
   {% endif %}
 
-  {% if count and can_match %}
-    <h2 class="section-heading"><span>Re-rank with a few matches?</span></h2>
+  {% if count and can_match and progress.rerank == 'in_progress' %}
+    <h2 class="section-heading"><span>Re-ranking in progress</span></h2>
+    <div class="resume-card">
+      <div>
+        <div class="choice-num">{{ progress.left }} <span>matches left</span></div>
+        <div class="muted small">{{ progress.done }} of ~{{ progress.total }} done · {{ progress.seconds|duration }} to go</div>
+        <div class="progress wide"><span style="width: {{ (progress.done / progress.total * 100) if progress.total else 0 }}%"></span></div>
+      </div>
+      <a class="btn" href="{{ url_for('match', batch=batch.id) }}">Resume ranking</a>
+    </div>
+  {% elif count and can_match %}
+    {% if progress.rerank == 'done' %}
+      <h2 class="section-heading"><span>Re-ranking complete · go another round?</span></h2>
+    {% else %}
+      <h2 class="section-heading"><span>Re-rank with a few matches?</span></h2>
+    {% endif %}
     <p>Star ratings leave lots of ties{% if biggest_tie > 1 %}: your biggest group is
       {{ biggest_tie }} films on the same rating{% endif %}. A short round of head-to-heads
       sorts them out. Each match counts for both films, so it's about half as many matches as films.</p>
@@ -60,7 +74,7 @@
         <a class="btn ghost" href="{{ url_for('index') }}">No, see rankings</a>
       </div>
     </div>
-    <p class="muted small">You can stop part-way and your picks are kept.</p>
+    <p class="muted small">You can stop part-way; your progress is saved and you can resume from the Import page.</p>
   {% else %}
     <div class="row" style="margin-top: 20px">
       <a class="btn ghost" href="{{ url_for('index') }}">See rankings</a>
