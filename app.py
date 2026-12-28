@@ -1,7 +1,7 @@
 import math
 import os
 import random
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from flask import Flask, flash, redirect, render_template, request, url_for
 from flask_sqlalchemy import SQLAlchemy
@@ -23,6 +23,12 @@ CALIBRATION_MATCHES = 5
 # Used for the "how long will re-ranking take" estimate.
 SECONDS_PER_MATCH = 5
 RERANK_OPTIONS = (1, 2)
+# A "session" is a run of matches with no break longer than this. Within a
+# session the same two films never meet twice; across sessions they can.
+SESSION_GAP = timedelta(minutes=30)
+# Most picks are close in rating; this share reaches for a much higher or
+# lower rated film instead, so big misrankings get caught too.
+EXPLORE_CHANCE = 0.15
 
 
 def utcnow():
@@ -39,6 +45,7 @@ class Movie(db.Model):
     matches = db.Column(db.Integer, nullable=False, default=0)
     wins = db.Column(db.Integer, nullable=False, default=0)
     losses = db.Column(db.Integer, nullable=False, default=0)
+    draws = db.Column(db.Integer, nullable=False, default=0)
     created = db.Column(db.DateTime, default=utcnow)
     import_batch_id = db.Column(db.Integer, db.ForeignKey("import_batch.id"), nullable=True)
     tmdb_id = db.Column(db.Integer, nullable=True)
@@ -72,6 +79,8 @@ class Match(db.Model):
     winner_after = db.Column(db.Float, nullable=False)
     loser_after = db.Column(db.Float, nullable=False)
     played = db.Column(db.DateTime, default=utcnow)
+    # A draw stores the two films as winner/loser in no particular order.
+    draw = db.Column(db.Boolean, nullable=False, default=False)
 
     winner = db.relationship("Movie", foreign_keys=[winner_id])
     loser = db.relationship("Movie", foreign_keys=[loser_id])
@@ -115,13 +124,17 @@ def migrate():
     for column, kind in (("year", "INTEGER"), ("letterboxd_uri", "VARCHAR(200)"),
                          ("import_batch_id", "INTEGER"), ("tmdb_id", "INTEGER"),
                          ("poster_path", "VARCHAR(100)"),
-                         ("poster_checked", "BOOLEAN NOT NULL DEFAULT 0")):
+                         ("poster_checked", "BOOLEAN NOT NULL DEFAULT 0"),
+                         ("draws", "INTEGER NOT NULL DEFAULT 0")):
         if column not in existing:
             db.session.execute(text(f"ALTER TABLE movie ADD COLUMN {column} {kind}"))
     existing = {row[1] for row in db.session.execute(text("PRAGMA table_info(pending_film)"))}
     for column, kind in (("stars", "FLOAT"), ("movie_id", "INTEGER")):
         if column not in existing:
             db.session.execute(text(f"ALTER TABLE pending_film ADD COLUMN {column} {kind}"))
+    existing = {row[1] for row in db.session.execute(text("PRAGMA table_info(match)"))}
+    if "draw" not in existing:
+        db.session.execute(text("ALTER TABLE match ADD COLUMN draw BOOLEAN NOT NULL DEFAULT 0"))
     db.session.commit()
     # One row per film: the database itself refuses a second copy.
     try:
@@ -149,6 +162,13 @@ def starstr(stars):
 def hue(title):
     """Stable colour per title for the generated poster tiles."""
     return sum(ord(ch) * (i + 1) for i, ch in enumerate(title.lower())) % 360
+
+
+@app.template_filter("record")
+def record(movie):
+    """Win–loss, plus draws when there are any: '3–1' or '3–1–2'."""
+    text = f"{movie.wins}–{movie.losses}"
+    return f"{text}–{movie.draws}" if movie.draws else text
 
 
 @app.template_filter("stars_elo")
@@ -220,38 +240,86 @@ def opponents_faced(movie_id):
     return counts
 
 
-def pick_opponent(movie, others):
-    """Pick a close-in-rating opponent, preferring ones not faced (much) yet."""
-    if not others:
-        return None
-    faced = opponents_faced(movie.id)
-    least = min(faced.get(o.id, 0) for o in others)
-    fresh = [o for o in others if faced.get(o.id, 0) == least]
-    fresh.sort(key=lambda o: abs(o.rating - movie.rating))
-    # A little randomness among the closest few keeps matchups varied.
-    return random.choice(fresh[:3])
-
-
 def shuffled(a, b):
     pair = [a, b]
     random.shuffle(pair)  # don't always put the same movie on the left
     return tuple(pair)
 
 
-def pick_pair(focus=None):
-    """Return (movie_a, movie_b) for the next match, or None."""
+def current_session():
+    """Matches in the current session: newest first, back to the first break
+    longer than SESSION_GAP. Empty if the last match was a while ago."""
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    session, newer = [], now
+    for m in Match.query.order_by(Match.id.desc()).limit(1000):
+        played = m.played.replace(tzinfo=None) if m.played else newer
+        if newer - played > SESSION_GAP:
+            break
+        session.append(m)
+        newer = played
+    return session
+
+
+def session_state(avoid=()):
+    """(pairs already played this session, films to rest right now, films played this session)."""
+    session = current_session()
+    pairs = {frozenset((m.winner_id, m.loser_id)) for m in session}
+    seen = {i for m in session for i in (m.winner_id, m.loser_id)}
+    recent = set(avoid)
+    if session:  # the films from the match you just played
+        recent |= {session[0].winner_id, session[0].loser_id}
+    return pairs, recent, seen
+
+
+def choose_opponent(focus, everyone, pairs, recent, preferred=()):
+    """Pick focus's opponent without repeating a matchup this session.
+
+    Tries, in order: preferred films (e.g. ones that still need a match),
+    then anyone, always skipping films focus already met this session and
+    films just shown. Usually picks among the closest ratings, so a session
+    works outward through films near the same rating; now and then it picks
+    a much higher or lower rated film instead.
+    """
+    preferred_ids = {m.id for m in preferred}
+    fresh = [m for m in everyone if frozenset((focus.id, m.id)) not in pairs]
+    tiers = (
+        [m for m in fresh if m.id in preferred_ids and m.id not in recent],
+        [m for m in fresh if m.id in preferred_ids],
+        [m for m in fresh if m.id not in recent],
+        fresh,
+        [m for m in everyone if m.id not in recent],  # met everyone already this session
+        everyone,
+    )
+    for tier in tiers:
+        if not tier:
+            continue
+        tier = sorted(tier, key=lambda o: abs(o.rating - focus.rating))
+        if len(tier) >= 8 and random.random() < EXPLORE_CHANCE:
+            return random.choice(tier[len(tier) // 2:])  # a far-off rating
+        return random.choice(tier[:3])
+    return None
+
+
+def pick_pair(focus=None, avoid=()):
+    """Next match for free play (focus=None) or placement (focus = the film
+    being placed). Returns (movie_a, movie_b) or None."""
     movies = Movie.query.all()
     if len(movies) < 2:
         return None
+    pairs, recent, seen = session_state(avoid)
 
     if focus is None:
-        # Favour movies with the fewest matches so everything gets ranked.
-        fewest = min(m.matches for m in movies)
-        pool = [m for m in movies if m.matches <= fewest + 2]
-        focus = random.choice(pool)
+        # Prefer films not played yet this session, then the least-played.
+        pool = ([m for m in movies if m.id not in seen and m.id not in recent]
+                or [m for m in movies if m.id not in recent] or movies)
+        fewest = min(m.matches for m in pool)
+        focus = random.choice([m for m in pool if m.matches <= fewest + 2])
+    else:
+        recent = recent - {focus.id}  # placement keeps the same film on purpose
 
-    others = [m for m in movies if m.id != focus.id]
-    return shuffled(focus, pick_opponent(focus, others))
+    everyone = [m for m in movies if m.id != focus.id]
+    opponent = choose_opponent(focus, everyone, pairs, recent)
+    return shuffled(focus, opponent) if opponent else None
 
 
 # ---------------------------------------------------------------- re-ranking an import
@@ -289,64 +357,44 @@ def import_progress(batch):
     return info
 
 
-def last_match_films():
-    last = Match.query.order_by(Match.id.desc()).first()
-    return {last.winner_id, last.loser_id} if last else set()
-
-
-def closest(movie, candidates):
-    """One of the few candidates nearest in rating (a little variety)."""
-    candidates = sorted(candidates, key=lambda o: abs(o.rating - movie.rating))
-    return random.choice(candidates[:3])
-
-
 def rerank_pair(batch, avoid=()):
-    """Pair two imported films that still need matches, close in rating.
+    """Pair two imported films that still need matches.
 
-    No repeats: two films never meet twice in a round when any other pairing
-    is possible, a film from the match you just played (or the pair you just
-    skipped) isn't shown again straight away, and when the last films left
-    have already met, a fresh opponent is borrowed from the rest of your list.
+    Same no-repeat rules as every other match (see choose_opponent), and it
+    prefers an opponent that also still needs a match, so one pick counts
+    for both films.
     """
     needy = [m for m in batch.movies if m.matches < batch.target]
     if not needy:
         return None
-    recent = last_match_films() | set(avoid)
-
+    pairs, recent, _ = session_state(avoid)
     pool = [m for m in needy if m.id not in recent] or needy
     fewest = min(m.matches for m in pool)
     focus = random.choice([m for m in pool if m.matches == fewest])
-    faced = opponents_faced(focus.id)
     everyone = [m for m in Movie.query.all() if m.id != focus.id]
-    others_needy = [m for m in needy if m.id != focus.id]
-
-    # Best first: another film that needs a match (one pick serves both), never
-    # met, not just seen... down to a repeat only if nothing else exists.
-    tiers = (
-        [m for m in others_needy if m.id not in faced and m.id not in recent],
-        [m for m in others_needy if m.id not in faced],
-        [m for m in everyone if m.id not in faced and m.id not in recent],
-        [m for m in everyone if m.id not in faced],
-        everyone,
-    )
-    for tier in tiers:
-        if tier:
-            return shuffled(focus, closest(focus, tier))
-    return None
+    preferred = [m for m in needy if m.id != focus.id]
+    opponent = choose_opponent(focus, everyone, pairs, recent, preferred)
+    return shuffled(focus, opponent) if opponent else None
 
 
-def record_match(winner, loser):
-    new_w, new_l = elo.play_match(winner.rating, loser.rating, winner.matches, loser.matches)
+def record_match(winner, loser, draw=False):
+    """Save a result. For a draw, winner/loser are just the two films."""
+    play = elo.play_draw if draw else elo.play_match
+    new_w, new_l = play(winner.rating, loser.rating, winner.matches, loser.matches)
     db.session.add(Match(
         winner_id=winner.id, loser_id=loser.id,
         winner_before=winner.rating, loser_before=loser.rating,
-        winner_after=new_w, loser_after=new_l,
+        winner_after=new_w, loser_after=new_l, draw=draw,
     ))
     winner.rating, loser.rating = new_w, new_l
     winner.matches += 1
     loser.matches += 1
-    winner.wins += 1
-    loser.losses += 1
+    if draw:
+        winner.draws += 1
+        loser.draws += 1
+    else:
+        winner.wins += 1
+        loser.losses += 1
     db.session.commit()
 
 
@@ -396,7 +444,7 @@ def rerate(movie, stars):
     the history but no longer count for this film."""
     movie.stars = stars
     movie.rating = elo.stars_to_elo(stars)
-    movie.matches = movie.wins = movie.losses = 0
+    movie.matches = movie.wins = movie.losses = movie.draws = 0
 
 
 @app.template_filter("rank")
@@ -477,7 +525,7 @@ def match():
             flash("That match didn't make sense, here's a new one.", "error")
             return redirect(url_for("match"))
 
-        record_match(winner, loser)
+        record_match(winner, loser, draw=bool(request.form.get("draw")))
 
         if batch:
             return redirect(url_for("match", batch=batch.id))
@@ -489,11 +537,12 @@ def match():
             return redirect(url_for("match", focus=focus.id, round=round_no + 1))
         return redirect(url_for("match"))
 
+    # The pair you just skipped isn't shown again straight away.
+    avoid = {int(x) for x in request.args.get("avoid", "").split(",") if x.isdigit()}
     # Hidden fields that keep the current mode going between matches.
     carry = {}
     progress = None
     if batch:
-        avoid = {int(x) for x in request.args.get("avoid", "").split(",") if x.isdigit()}
         pair = rerank_pair(batch, avoid)
         if pair is None:
             flash("Re-ranking done. Your imported films are sorted.", "info")
@@ -503,7 +552,7 @@ def match():
         left = rerank_remaining(batch)
         progress = {"done": max(0, total - left), "total": total, "left": left}
     else:
-        pair = pick_pair(focus)
+        pair = pick_pair(focus, avoid)
         if focus and round_no:
             carry = {"focus": focus.id, "round": round_no}
 
@@ -537,9 +586,14 @@ def undo():
     last.loser.rating = last.loser_before
     last.winner.matches -= 1
     last.loser.matches -= 1
-    last.winner.wins -= 1
-    last.loser.losses -= 1
-    flash(f"Undid “{last.winner.title}” over “{last.loser.title}”.", "info")
+    if last.draw:
+        last.winner.draws -= 1
+        last.loser.draws -= 1
+        flash(f"Undid the draw between “{last.winner.title}” and “{last.loser.title}”.", "info")
+    else:
+        last.winner.wins -= 1
+        last.loser.losses -= 1
+        flash(f"Undid “{last.winner.title}” over “{last.loser.title}”.", "info")
     db.session.delete(last)
     db.session.commit()
     return redirect(request.referrer or url_for("index"))
@@ -596,8 +650,15 @@ def edit(id):
 def delete(id):
     movie = db.get_or_404(Movie, id)
     Match.query.filter(or_(Match.winner_id == id, Match.loser_id == id)).delete()
+    PendingFilm.query.filter_by(movie_id=id).delete()
     db.session.delete(movie)
     db.session.commit()
+    # From the match screen ("Don't remember it"): carry on ranking.
+    next_url = request.form.get("next", "")
+    if next_url.startswith("/") and not next_url.startswith("//"):
+        flash(f"Deleted “{movie.title}”. To bring it back, log it again with a star rating. "
+              "Here's another match.", "info")
+        return redirect(next_url)
     flash(f"Deleted “{movie.title}”.", "info")
     return redirect(url_for("index"))
 

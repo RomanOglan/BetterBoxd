@@ -16,32 +16,46 @@
   <div class="versus">
     {% for pick, other, side in [(a, b, 'left'), (b, a, 'right')] %}
       {% set movie = pick %}
-      <form method="post" class="contender-form">
-        <input type="hidden" name="winner" value="{{ pick.id }}">
-        <input type="hidden" name="loser" value="{{ other.id }}">
-        {% for name, value in carry.items() %}
-          <input type="hidden" name="{{ name }}" value="{{ value }}">
-        {% endfor %}
-        <button type="submit" class="contender" data-key="{{ side }}">
-          {% include "_poster.html" %}
-          <span class="contender-title">{{ pick.title }}{% if pick.year %} <span class="year">{{ pick.year }}</span>{% endif %}</span>
-          <span class="contender-meta">
-            <span class="stars">{{ pick.stars|starstr }}</span>
-            &nbsp;{{ pick.rating|round|int }} · {{ pick.wins }}–{{ pick.losses }}
-          </span>
-        </button>
-      </form>
+      <div class="contender-col">
+        <form method="post" class="contender-form">
+          <input type="hidden" name="winner" value="{{ pick.id }}">
+          <input type="hidden" name="loser" value="{{ other.id }}">
+          {% for name, value in carry.items() %}
+            <input type="hidden" name="{{ name }}" value="{{ value }}">
+          {% endfor %}
+          <button type="submit" class="contender" data-key="{{ side }}">
+            {% include "_poster.html" %}
+            <span class="contender-title">{{ pick.title }}{% if pick.year %} <span class="year">{{ pick.year }}</span>{% endif %}</span>
+            <span class="contender-meta">
+              <span class="stars">{{ pick.stars|starstr }}</span>
+              &nbsp;{{ pick.rating|round|int }} · {{ pick|record }}
+            </span>
+          </button>
+        </form>
+        {# Don't remember watching it? Delete it completely; re-rank it to bring it back. #}
+        <form method="post" action="{{ url_for('delete', id=pick.id) }}" class="forget-form"
+              data-confirm="Delete “{{ pick.title }}” completely?&#10;&#10;Use this if you don't remember watching it. It's removed from your rankings along with all its matches, and this can't be undone. To have it back you'll need to re-rank it (log it again with a star rating).">
+          <input type="hidden" name="next"
+                 value="{{ url_for('index') if focus and pick.id == focus.id else url_for('match', **carry) }}">
+          <button type="submit" class="linkish forget">I don't remember this movie</button>
+        </form>
+      </div>
       {% if loop.first %}<div class="vs">vs</div>{% endif %}
     {% endfor %}
   </div>
 
-  <p class="odds center">
-    Expected: {{ a.title }} {{ (expected_a * 100)|round|int }}% · {{ b.title }} {{ 100 - (expected_a * 100)|round|int }}%
-    &nbsp;·&nbsp; ← → to pick, ↓ to skip
-  </p>
-
-  <div class="row center">
-    <a class="btn ghost" href="{{ url_for('match', avoid=(a.id ~ ',' ~ b.id) if progress else None, **carry) }}">Skip</a>
+  <div class="row center match-actions">
+    {# A draw scores half a win each, like chess. #}
+    <form method="post" class="draw-form">
+      <input type="hidden" name="winner" value="{{ a.id }}">
+      <input type="hidden" name="loser" value="{{ b.id }}">
+      <input type="hidden" name="draw" value="1">
+      {% for name, value in carry.items() %}
+        <input type="hidden" name="{{ name }}" value="{{ value }}">
+      {% endfor %}
+      <button type="submit" class="btn draw-btn" title="Too close to call: each film scores half a win">Draw</button>
+    </form>
+    <a class="btn ghost" href="{{ url_for('match', avoid=a.id ~ ',' ~ b.id, **carry) }}">Skip</a>
     <form method="post" action="{{ url_for('undo') }}">
       <button class="btn ghost" type="submit">Undo last</button>
     </form>
@@ -51,5 +65,10 @@
       <a class="btn ghost" href="{{ url_for('index') }}">Done</a>
     {% endif %}
   </div>
+
+  <p class="odds center">
+    Expected: {{ a.title }} {{ (expected_a * 100)|round|int }}% · {{ b.title }} {{ 100 - (expected_a * 100)|round|int }}%
+    <br>← → pick · ↑ draw · ↓ skip
+  </p>
 </section>
 {% endblock %}

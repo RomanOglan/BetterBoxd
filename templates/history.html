@@ -8,11 +8,13 @@
     <tbody>
       {% for x in matches %}
         <tr>
+          {% set dw = (x.winner_after - x.winner_before)|round|int %}
+          {% set dl = (x.loser_after - x.loser_before)|round|int %}
           <td><strong>{{ x.winner.title }}</strong>
-            <span class="up">+{{ (x.winner_after - x.winner_before)|round|int }}</span></td>
-          <td class="muted">beat</td>
+            <span class="{{ 'up' if dw >= 0 else 'down' }}">{{ '+' if dw >= 0 }}{{ dw }}</span></td>
+          <td class="muted">{{ 'drew with' if x.draw else 'beat' }}</td>
           <td>{{ x.loser.title }}
-            <span class="down">{{ (x.loser_after - x.loser_before)|round|int }}</span></td>
+            <span class="{{ 'up' if dl > 0 else 'down' }}">{{ '+' if dl > 0 }}{{ dl }}</span></td>
           <td class="muted small">{{ x.played.strftime('%b %d, %H:%M') }}</td>
         </tr>
       {% endfor %}

@@ -29,7 +29,7 @@
 
     <div id="rerate-box" hidden>
       <p class="warning small">Re-rating <strong>overwrites</strong> this film's current ranking
-        (#{{ rank }}, {{ movie.rating|round|int }}, {{ movie.wins }}–{{ movie.losses }}).
+        (#{{ rank }}, {{ movie.rating|round|int }}, {{ movie|record }}).
         It restarts from the new stars and plays placement matches again.</p>
       {% set selected = movie.stars %}
       {% include "_star_input.html" %}
@@ -42,6 +42,6 @@
   </form>
 
   <p class="muted small">Currently {{ movie.rating|round|int }} · started at {{ movie.starting_rating }}
-    ({{ movie.stars }}★) · {{ movie.wins }}W–{{ movie.losses }}L</p>
+    ({{ movie.stars }}★) · {{ movie|record }}</p>
 </section>
 {% endblock %}

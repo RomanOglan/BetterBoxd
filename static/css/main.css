@@ -367,3 +367,14 @@ code { font: 12px ui-monospace, Consolas, monospace; background: #2c3440; color:
 .resume-todo li { margin: 3px 0; }
 .resume-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .progress.wide { max-width: 260px; margin: 6px 0 0; }
+
+/* ------------------------------------------------ "don't remember it" */
+.contender-col { display: flex; flex-direction: column; gap: 6px; }
+.forget-form { text-align: center; }
+.linkish.forget { font-size: 11px; letter-spacing: .05em; color: var(--text-soft); text-decoration: none; }
+.linkish.forget:hover { color: var(--red); }
+
+/* ------------------------------------------------ draw */
+.match-actions { margin-top: 18px; }
+.btn.draw-btn { background: #2c3440; color: var(--heading); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.btn.draw-btn:hover { background: #3a4452; color: var(--bright); }

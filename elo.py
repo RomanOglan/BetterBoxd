@@ -71,3 +71,16 @@ def play_match(winner_rating, loser_rating, winner_matches, loser_matches):
     new_winner = winner_rating + k_factor(winner_matches) * (1 - expected_win)
     new_loser = loser_rating + k_factor(loser_matches) * (0 - expected_loss)
     return clamp(new_winner), clamp(new_loser)
+
+
+def play_draw(rating_a, rating_b, matches_a, matches_b):
+    """Return (new_a, new_b) after a draw.
+
+    Same as chess: a draw scores 0.5 for each side. The higher-rated movie
+    was expected to score more than 0.5, so it loses a little and the
+    lower-rated one gains; two equally rated movies don't move.
+    """
+    expected_a = expected_score(rating_a, rating_b)
+    new_a = rating_a + k_factor(matches_a) * (0.5 - expected_a)
+    new_b = rating_b + k_factor(matches_b) * (0.5 - (1 - expected_a))
+    return clamp(new_a), clamp(new_b)

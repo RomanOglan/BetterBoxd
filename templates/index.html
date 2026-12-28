@@ -53,7 +53,7 @@
           </div>
           <div class="rank-meta">
             <span class="stars" title="You rated it {{ m.stars }}">{{ m.stars|starstr }}</span>
-            {% if m.current_stars != m.stars %}now playing like {{ m.current_stars }} · {% endif %}{{ m.wins }}–{{ m.losses }}
+            {% if m.current_stars != m.stars %}now playing like {{ m.current_stars }} · {% endif %}{{ m|record }}
           </div>
         </div>
         <div class="rank-actions">

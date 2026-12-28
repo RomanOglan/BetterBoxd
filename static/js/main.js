@@ -60,6 +60,11 @@ if (contenders.length === 2) {
     if (e.target.matches("input, textarea")) return;
     if (e.key === "ArrowLeft") pick(contenders[0]);
     else if (e.key === "ArrowRight") pick(contenders[1]);
+    else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      const draw = document.querySelector(".draw-form");
+      if (draw && !sent) { sent = true; draw.submit(); }
+    }
     else if (e.key === "ArrowDown") {
       const skip = [...document.querySelectorAll("a")].find((a) => a.textContent.startsWith("Skip"));
       if (skip) location.href = skip.href;
