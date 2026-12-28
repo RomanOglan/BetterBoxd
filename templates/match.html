@@ -41,7 +41,7 @@
   </p>
 
   <div class="row center">
-    <a class="btn ghost" href="{{ url_for('match', **carry) }}">Skip</a>
+    <a class="btn ghost" href="{{ url_for('match', avoid=(a.id ~ ',' ~ b.id) if progress else None, **carry) }}">Skip</a>
     <form method="post" action="{{ url_for('undo') }}">
       <button class="btn ghost" type="submit">Undo last</button>
     </form>

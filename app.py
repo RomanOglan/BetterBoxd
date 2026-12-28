@@ -289,19 +289,50 @@ def import_progress(batch):
     return info
 
 
-def rerank_pair(batch):
-    """Pair two imported films that still need matches, close in rating."""
+def last_match_films():
+    last = Match.query.order_by(Match.id.desc()).first()
+    return {last.winner_id, last.loser_id} if last else set()
+
+
+def closest(movie, candidates):
+    """One of the few candidates nearest in rating (a little variety)."""
+    candidates = sorted(candidates, key=lambda o: abs(o.rating - movie.rating))
+    return random.choice(candidates[:3])
+
+
+def rerank_pair(batch, avoid=()):
+    """Pair two imported films that still need matches, close in rating.
+
+    No repeats: two films never meet twice in a round when any other pairing
+    is possible, a film from the match you just played (or the pair you just
+    skipped) isn't shown again straight away, and when the last films left
+    have already met, a fresh opponent is borrowed from the rest of your list.
+    """
     needy = [m for m in batch.movies if m.matches < batch.target]
     if not needy:
         return None
-    fewest = min(m.matches for m in needy)
-    focus = random.choice([m for m in needy if m.matches == fewest])
-    # Prefer another film that still needs a match: one pick then counts for both.
-    others = [m for m in needy if m.id != focus.id]
-    if not others:
-        others = [m for m in Movie.query.all() if m.id != focus.id]
-    opponent = pick_opponent(focus, others)
-    return shuffled(focus, opponent) if opponent else None
+    recent = last_match_films() | set(avoid)
+
+    pool = [m for m in needy if m.id not in recent] or needy
+    fewest = min(m.matches for m in pool)
+    focus = random.choice([m for m in pool if m.matches == fewest])
+    faced = opponents_faced(focus.id)
+    everyone = [m for m in Movie.query.all() if m.id != focus.id]
+    others_needy = [m for m in needy if m.id != focus.id]
+
+    # Best first: another film that needs a match (one pick serves both), never
+    # met, not just seen... down to a repeat only if nothing else exists.
+    tiers = (
+        [m for m in others_needy if m.id not in faced and m.id not in recent],
+        [m for m in others_needy if m.id not in faced],
+        [m for m in everyone if m.id not in faced and m.id not in recent],
+        [m for m in everyone if m.id not in faced],
+        everyone,
+    )
+    for tier in tiers:
+        if tier:
+            return shuffled(focus, closest(focus, tier))
+    return None
 
 
 def record_match(winner, loser):
@@ -462,7 +493,8 @@ def match():
     carry = {}
     progress = None
     if batch:
-        pair = rerank_pair(batch)
+        avoid = {int(x) for x in request.args.get("avoid", "").split(",") if x.isdigit()}
+        pair = rerank_pair(batch, avoid)
         if pair is None:
             flash("Re-ranking done. Your imported films are sorted.", "info")
             return redirect(url_for("index"))
