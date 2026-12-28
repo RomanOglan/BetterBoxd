@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Diary · Movie Ranker{% endblock %}
+{% block body %}
+<section class="hero">
+  <div>
+    <h1>Diary</h1>
+    <p class="muted">{{ total }} film{{ '' if total == 1 else 's' }} watched in {{ label }}</p>
+  </div>
+  <nav class="year-tabs">
+    <a href="{{ url_for('diary') }}" class="{{ 'active' if not year }}">Last year</a>
+    {% for y in years %}
+      <a href="{{ url_for('diary', year=y) }}" class="{{ 'active' if year == y }}">{{ y }}</a>
+    {% endfor %}
+  </nav>
+</section>
+
+<div class="heatmap-wrap">
+  <div class="heatmap" style="--weeks: {{ weeks|length }}">
+    <div class="heatmap-months">
+      {% for m in months %}<span style="grid-column: {{ m.week + 1 }}">{{ m.name }}</span>{% endfor %}
+    </div>
+    <div class="heatmap-days"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span></div>
+    <div class="heatmap-grid">
+      {% for week in weeks %}
+        {% for d in week %}
+          {% if d.in_range %}
+            {% set tip = d.films|length ~ ' film' ~ ('' if d.films|length == 1 else 's') ~ ' on ' ~ d.date.strftime('%b %d, %Y') %}
+            {% if d.films %}{% set tip = tip ~ ': ' ~ d.films|map(attribute='title')|join(', ') %}{% endif %}
+            <span class="cell l{{ d.level }}" title="{{ tip }}" data-date="{{ d.date.isoformat() }}"></span>
+          {% else %}
+            <span class="cell out"></span>
+          {% endif %}
+        {% endfor %}
+      {% endfor %}
+    </div>
+  </div>
+  <div class="heatmap-legend">
+    Less <span class="cell l0"></span><span class="cell l1"></span><span class="cell l2"></span><span class="cell l3"></span><span class="cell l4"></span> More
+    <span class="muted">· 1, 2, 3, 4+ films a day</span>
+  </div>
+</div>
+
+<div class="diary-stats">
+  <div><span class="stat-num">{{ total }}</span><span class="stat-label">films</span></div>
+  <div><span class="stat-num">{{ days }}</span><span class="stat-label">days watching</span></div>
+  <div><span class="stat-num">{{ streak }}</span><span class="stat-label">longest streak (days)</span></div>
+  {% if busiest %}
+    <div><span class="stat-num">{{ busiest[1]|length }}</span>
+      <span class="stat-label">most in a day · {{ busiest[0].strftime('%b %d, %Y') }}</span></div>
+  {% endif %}
+</div>
+
+{% if undated %}
+  <p class="last-match">{{ undated }} film{{ '' if undated == 1 else 's' }} without a watch date.
+    Re-import your Letterboxd export to fill them in, or set one on a film's Edit page.</p>
+{% endif %}
+
+{% for month, films in by_month.items() %}
+  <h2 class="section-heading"><span>{{ month }}</span><span>{{ films|length }}</span></h2>
+  <ol class="diary-list">
+    {% for m in films %}
+      {% set movie = m %}
+      <li>
+        <span class="diary-day">{{ m.watched_on.day }}</span>
+        {% set poster_size = 'w92' %}{% include "_poster.html" %}
+        <a class="diary-title" href="{{ url_for('edit', id=m.id) }}">{{ m.title }}</a>
+        {% if m.year %}<span class="year">{{ m.year }}</span>{% endif %}
+        <span class="stars">{{ m.stars|starstr }}</span>
+        <span class="muted small">#{{ m|rank }}</span>
+      </li>
+    {% endfor %}
+  </ol>
+{% else %}
+  <p class="muted" style="margin-top: 24px">No films watched in {{ label }}.</p>
+{% endfor %}
+{% endblock %}

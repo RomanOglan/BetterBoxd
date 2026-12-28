@@ -1,7 +1,7 @@
 import math
 import os
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from flask import Flask, flash, redirect, render_template, request, url_for
 from flask_sqlalchemy import SQLAlchemy
@@ -47,6 +47,9 @@ class Movie(db.Model):
     losses = db.Column(db.Integer, nullable=False, default=0)
     draws = db.Column(db.Integer, nullable=False, default=0)
     created = db.Column(db.DateTime, default=utcnow)
+    # When you watched it: from your Letterboxd diary on import, or the date
+    # you give (default: the day you log it) when adding by hand.
+    watched_on = db.Column(db.Date, nullable=True)
     import_batch_id = db.Column(db.Integer, db.ForeignKey("import_batch.id"), nullable=True)
     tmdb_id = db.Column(db.Integer, nullable=True)
     poster_path = db.Column(db.String(100), nullable=True)
@@ -114,6 +117,7 @@ class PendingFilm(db.Model):
     letterboxd_uri = db.Column(db.String(200), nullable=True)
     stars = db.Column(db.Float, nullable=True)
     movie_id = db.Column(db.Integer, db.ForeignKey("movie.id"), nullable=True)
+    watched_on = db.Column(db.Date, nullable=True)
 
     movie = db.relationship("Movie")
 
@@ -125,11 +129,11 @@ def migrate():
                          ("import_batch_id", "INTEGER"), ("tmdb_id", "INTEGER"),
                          ("poster_path", "VARCHAR(100)"),
                          ("poster_checked", "BOOLEAN NOT NULL DEFAULT 0"),
-                         ("draws", "INTEGER NOT NULL DEFAULT 0")):
+                         ("draws", "INTEGER NOT NULL DEFAULT 0"), ("watched_on", "DATE")):
         if column not in existing:
             db.session.execute(text(f"ALTER TABLE movie ADD COLUMN {column} {kind}"))
     existing = {row[1] for row in db.session.execute(text("PRAGMA table_info(pending_film)"))}
-    for column, kind in (("stars", "FLOAT"), ("movie_id", "INTEGER")):
+    for column, kind in (("stars", "FLOAT"), ("movie_id", "INTEGER"), ("watched_on", "DATE")):
         if column not in existing:
             db.session.execute(text(f"ALTER TABLE pending_film ADD COLUMN {column} {kind}"))
     existing = {row[1] for row in db.session.execute(text("PRAGMA table_info(match)"))}
@@ -150,6 +154,17 @@ def migrate():
             m.loser_after = elo.rescale_from_old(m.loser_after)
         db.session.commit()
         db.session.execute(text("PRAGMA user_version = 1"))
+        version = 1
+
+    # Version 2: films get a watch date. Ones you added by hand count as
+    # watched the day you logged them; imported ones are filled in from your
+    # Letterboxd diary the next time you import.
+    if version < 2:
+        for movie in Movie.query.filter(Movie.watched_on.is_(None), Movie.import_batch_id.is_(None)):
+            if movie.created:
+                movie.watched_on = movie.created.date()
+        db.session.commit()
+        db.session.execute(text("PRAGMA user_version = 2"))
     db.session.commit()
     # One row per film: the database itself refuses a second copy.
     try:
@@ -198,7 +213,7 @@ def poster_url(path, size="w342"):
 
 @app.context_processor
 def poster_context():
-    return {"tmdb_enabled": posters.enabled()}
+    return {"tmdb_enabled": posters.enabled(), "today": date.today().isoformat()}
 
 
 def fetch_posters(movies):
@@ -439,6 +454,15 @@ def parse_stars(raw):
     return stars if elo.valid_stars(stars) else None
 
 
+def parse_date(raw):
+    """'2025-08-12' -> date, anything else -> None (never in the future)."""
+    try:
+        day = date.fromisoformat((raw or "").strip()[:10])
+    except ValueError:
+        return None
+    return day if day <= date.today() else None
+
+
 def parse_year(raw):
     try:
         year = int(raw)
@@ -497,6 +521,7 @@ def add():
         title = request.form.get("title", "").strip()
         year = parse_year(request.form.get("year"))
         stars = parse_stars(request.form.get("stars"))
+        watched_on = parse_date(request.form.get("watched_on")) or date.today()
 
         if not title:
             flash("Give the movie a title.", "error")
@@ -510,7 +535,8 @@ def add():
             return render_template("rerate_warning.html", movie=exists, new_stars=stars,
                                    rank=rank_of(exists), source="add"), 409
 
-        movie = Movie(title=title, year=year, stars=stars, rating=elo.stars_to_elo(stars))
+        movie = Movie(title=title, year=year, stars=stars, rating=elo.stars_to_elo(stars),
+                      watched_on=watched_on)
         db.session.add(movie)
         db.session.commit()
         fetch_posters([movie])
@@ -629,6 +655,8 @@ def edit(id):
             movie.title = title
             if not movie.tmdb_id:
                 movie.poster_checked = False  # try again under the new title
+        if "watched_on" in request.form:
+            movie.watched_on = parse_date(request.form.get("watched_on"))
         if request.form.get("remove_poster"):
             movie.tmdb_id = movie.poster_path = None
             movie.poster_checked = True
@@ -707,6 +735,72 @@ def history():
     return render_template("history.html", matches=matches)
 
 
+# ---------------------------------------------------------------- diary
+
+def diary_level(count):
+    """Shade for a day. Films are watched far less often than code is
+    committed, so even one film is clearly lit (unlike GitHub's scale)."""
+    return min(count, 4)
+
+
+def longest_streak(days):
+    best = run = 0
+    prev = None
+    for d in sorted(days):
+        run = run + 1 if prev and d - prev == timedelta(days=1) else 1
+        best, prev = max(best, run), d
+    return best
+
+
+@app.route("/diary")
+def diary():
+    dated = Movie.query.filter(Movie.watched_on.isnot(None)).all()
+    undated = Movie.query.filter(Movie.watched_on.is_(None)).count()
+    years = sorted({m.watched_on.year for m in dated}, reverse=True)
+    year = request.args.get("year", type=int)
+    today = date.today()
+    if year:
+        start, end = date(year, 1, 1), min(date(year, 12, 31), today)
+        label = str(year)
+    else:
+        end, label = today, "the last year"
+        start = end - timedelta(days=364)
+
+    by_day = {}
+    for m in dated:
+        if start <= m.watched_on <= end:
+            by_day.setdefault(m.watched_on, []).append(m)
+
+    # Weeks run Sunday to Saturday, like GitHub's graph.
+    first = start - timedelta(days=(start.weekday() + 1) % 7)
+    last = end + timedelta(days=(5 - end.weekday()) % 7)
+    weeks, months, day = [], [], first
+    while day <= last:
+        week = []
+        for _ in range(7):
+            films = sorted(by_day.get(day, []), key=lambda m: m.title)
+            week.append({"date": day, "films": films, "in_range": start <= day <= end,
+                         "level": diary_level(len(films))})
+            if day.day == 1 and start <= day <= end:
+                months.append({"week": len(weeks), "name": day.strftime("%b")})
+            day += timedelta(days=1)
+        weeks.append(week)
+    if not months or months[0]["week"] > 1:
+        months.insert(0, {"week": 0, "name": start.strftime("%b")})
+
+    in_range = [m for films in by_day.values() for m in films]
+    busiest = max(by_day.items(), key=lambda kv: len(kv[1]), default=None)
+    by_month = {}
+    for m in sorted(in_range, key=lambda m: (m.watched_on, m.title), reverse=True):
+        by_month.setdefault(m.watched_on.strftime("%B %Y"), []).append(m)
+
+    return render_template(
+        "diary.html", weeks=weeks, months=months, years=years, year=year, label=label,
+        total=len(in_range), days=len(by_day), streak=longest_streak(by_day),
+        busiest=busiest, by_month=by_month, undated=undated,
+    )
+
+
 @app.route("/posters/fetch", methods=["POST"])
 def posters_fetch():
     if not posters.enabled():
@@ -757,6 +851,8 @@ def import_letterboxd():
     db.session.add(batch)
     for film in rated:
         existing = already_have(film)
+        if existing and not existing.watched_on and film.get("watched_on"):
+            existing.watched_on = parse_date(film["watched_on"])  # fill in a missing watch date
         if existing:
             if existing.stars != film["stars"]:
                 # Letterboxd has a different, newer rating: ask before overwriting.
@@ -768,14 +864,18 @@ def import_letterboxd():
         db.session.add(Movie(
             title=film["title"], year=film["year"], letterboxd_uri=film["uri"],
             stars=film["stars"], rating=elo.stars_to_elo(film["stars"]),
-            import_batch=batch,
+            import_batch=batch, watched_on=parse_date(film.get("watched_on")),
         ))
     for film in unrated:
-        if already_have(film):
+        existing = already_have(film)
+        if existing and not existing.watched_on and film.get("watched_on"):
+            existing.watched_on = parse_date(film["watched_on"])
+        if existing:
             batch.skipped += 1
             continue
         db.session.add(PendingFilm(batch=batch, title=film["title"], year=film["year"],
-                                   letterboxd_uri=film["uri"]))
+                                   letterboxd_uri=film["uri"],
+                                   watched_on=parse_date(film.get("watched_on"))))
     db.session.commit()
     fetch_posters(batch.movies)
 
@@ -892,6 +992,7 @@ def import_unrated(id):
                 rated = Movie(
                     title=film.title, year=film.year, letterboxd_uri=film.letterboxd_uri,
                     stars=stars, rating=elo.stars_to_elo(stars), import_batch=batch,
+                    watched_on=film.watched_on,
                 )
                 db.session.add(rated)
         db.session.delete(film)

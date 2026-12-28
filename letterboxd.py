@@ -48,6 +48,14 @@ def _film(row):
     }
 
 
+def _date(text):
+    """'2025-08-12' -> '2025-08-12' (validated), anything else -> None."""
+    text = (text or "").strip()[:10]
+    if len(text) == 10 and text[4] == "-" and text[7] == "-" and text.replace("-", "").isdigit():
+        return text
+    return None
+
+
 def film_key(title, year):
     return (title.strip().lower(), year)
 
@@ -104,6 +112,8 @@ def read_files(files):
 
     latest = {}   # film key -> (date, source rank, stars)
     films = {}    # film key -> film dict (title, year, uri), first seen wins
+    watched = {}  # film key -> earliest date you logged watching it
+    rated_on = {} # film key -> earliest rating date (fallback watch date)
     for kind, text in texts:
         for row in _rows(text):
             film = _film(row)
@@ -115,6 +125,12 @@ def read_files(files):
             known = films.setdefault(key, film)
             if not known["uri"] and film["uri"]:
                 known["uri"] = film["uri"]
+            # When you watched it: diary "Watched Date", else the date logged.
+            day = _date(row.get("Watched Date")) or _date(row.get("Date"))
+            if day:
+                bucket = rated_on if kind == "ratings" else watched
+                if key not in bucket or day < bucket[key]:
+                    bucket[key] = day
             if kind == "watched":
                 continue
             try:
@@ -129,6 +145,7 @@ def read_files(files):
 
     rated, unrated = [], []
     for key, film in films.items():
+        film["watched_on"] = watched.get(key) or rated_on.get(key)
         if key in latest:
             rated.append({**film, "stars": latest[key][2]})
         else:

@@ -16,6 +16,10 @@
     <input id="year" name="year" type="text" inputmode="numeric" pattern="[0-9]{4}"
            value="{{ year or '' }}" placeholder="1972" maxlength="4" class="short">
 
+    <label for="watched_on">Watched on</label>
+    <input id="watched_on" name="watched_on" type="date" class="short-date"
+           value="{{ today }}" max="{{ today }}">
+
     <span class="label">Your rating</span>
     {% set selected = None %}
     {% include "_star_input.html" %}

@@ -8,6 +8,10 @@
     <label for="title">Title</label>
     <input id="title" name="title" type="text" value="{{ movie.title }}" required maxlength="200">
 
+    <label for="watched_on">Watched on</label>
+    <input id="watched_on" name="watched_on" type="date" class="short-date"
+           value="{{ movie.watched_on.isoformat() if movie.watched_on else '' }}" max="{{ today }}">
+
     <span class="label">Poster</span>
     <div class="poster-edit">
       <div class="poster-edit-thumb">{% set poster_size = 'w154' %}{% include "_poster.html" %}</div>
