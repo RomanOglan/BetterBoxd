@@ -65,7 +65,11 @@
     </form>
     <a class="btn ghost" href="{{ url_for('match', avoid=a.id ~ ',' ~ b.id, **carry) }}">Skip</a>
     <form method="post" action="{{ url_for('undo') }}">
-      <button class="btn ghost" type="submit">Undo last</button>
+      <input type="hidden" name="from_match" value="1">
+      {% for name, value in carry.items() %}
+        <input type="hidden" name="{{ name }}" value="{{ value }}">
+      {% endfor %}
+      <button class="btn ghost" type="submit" title="Undo the last pick and show those two films again">Undo last</button>
     </form>
     {% if progress %}
       <a class="btn ghost" href="{{ url_for('import_pause', id=batch.id) }}">Stop here · resume later</a>

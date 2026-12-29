@@ -847,8 +847,23 @@ def undo():
         last.winner.wins -= 1
         last.loser.losses -= 1
         flash(f"Undid “{last.winner.title}” over “{last.loser.title}”.", "info")
+    pair_ids = [last.winner_id, last.loser_id]
     db.session.delete(last)
     db.session.commit()
+
+    if request.form.get("from_match"):
+        # Back to the same two films so you can pick again. Placement steps back
+        # a round (the undone match was the previous one); re-ranking carries on.
+        carry = {}
+        batch_id = request.form.get("batch", type=int)
+        focus_id = request.form.get("focus", type=int)
+        round_no = request.form.get("round", type=int)
+        if batch_id:
+            carry["batch"] = batch_id
+        elif focus_id and round_no and round_no > 1 and focus_id in pair_ids:
+            carry.update(focus=focus_id, round=round_no - 1)
+        random.shuffle(pair_ids)  # don't always put the old winner on the left
+        return redirect(url_for("match", pair=f"{pair_ids[0]},{pair_ids[1]}", **carry))
     return redirect(request.referrer or url_for("index"))
 
 
