@@ -17,8 +17,8 @@
            value="{{ year or '' }}" placeholder="1972" maxlength="4" class="short">
 
     <label for="watched_on">Watched on</label>
-    <input id="watched_on" name="watched_on" type="date" class="short-date"
-           value="{{ today }}" max="{{ today }}">
+    {% set date_value = watched_on or today %}{% set allow_clear = False %}
+    {% include "_date_input.html" %}
 
     <span class="label">Your rating</span>
     {% set selected = None %}

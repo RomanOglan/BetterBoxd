@@ -525,10 +525,10 @@ def add():
 
         if not title:
             flash("Give the movie a title.", "error")
-            return render_template("add.html", title=title, year=year), 400
+            return render_template("add.html", title=title, year=year, watched_on=watched_on.isoformat()), 400
         if stars is None:
             flash("Pick a star rating (half stars are fine).", "error")
-            return render_template("add.html", title=title, year=year), 400
+            return render_template("add.html", title=title, year=year, watched_on=watched_on.isoformat()), 400
         exists = find_existing(title, year)
         if exists:
             # Never a second copy: offer to overwrite the existing rating instead.

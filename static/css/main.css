@@ -449,3 +449,47 @@ input[type="date"].short-date {
 .diary-day { font-family: var(--serif); font-weight: 700; font-size: 16px; color: var(--text-soft); text-align: right; }
 .diary-title { font-family: var(--serif); font-weight: 700; color: var(--bright); }
 .diary-list .muted.small { justify-self: end; }
+
+/* ---------------------------------------------------------------- date picker */
+.datepick { position: relative; align-self: flex-start; }
+.datepick-field {
+  display: inline-flex; align-items: center; gap: 10px;
+  background: #2c3440; color: var(--heading); border: 0; border-radius: 3px;
+  box-shadow: inset 0 -1px 0 #456; padding: 8px 12px; font: 14px var(--sans);
+  cursor: pointer; min-width: 220px; text-align: left;
+}
+.datepick-field:hover, .datepick-field[aria-expanded="true"] { background: #354050; }
+.datepick-field:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.datepick-icon { width: 16px; height: 16px; color: var(--green); flex: none; }
+.datepick-pop {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 20;
+  width: 272px; padding: 12px;
+  background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+}
+.datepick-pop[hidden] { display: none; }
+.datepick-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.datepick-month { color: var(--heading); font-weight: 600; font-size: 14px; }
+.datepick-nav {
+  width: 30px; height: 30px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--text); font-size: 22px; line-height: 1; cursor: pointer;
+}
+.datepick-nav:hover:not(:disabled) { background: var(--line); color: var(--bright); }
+.datepick-nav:disabled { opacity: .25; cursor: default; }
+.datepick-week, .datepick-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.datepick-week span {
+  text-align: center; font-size: 11px; color: var(--text-soft);
+  text-transform: uppercase; letter-spacing: .05em; padding: 4px 0;
+}
+.datepick-grid button {
+  height: 34px; border: 0; border-radius: 50%; background: transparent;
+  color: var(--heading); font: 13px var(--sans); cursor: pointer;
+}
+.datepick-grid button:hover:not(:disabled) { background: var(--line); }
+.datepick-grid button.today { box-shadow: inset 0 0 0 1px var(--green); }
+.datepick-grid button.selected { background: var(--green-btn); color: #fff; font-weight: 600; }
+.datepick-grid button:disabled { color: #3d4855; cursor: default; }
+.datepick-foot {
+  display: flex; gap: 16px; margin-top: 10px; padding-top: 10px;
+  border-top: 1px solid var(--line); font-size: 13px;
+}
