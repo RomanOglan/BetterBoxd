@@ -7,9 +7,12 @@ Rank every movie you've seen with a chess-style Elo system.
    to fill in its title, year and poster.
    That sets its starting score (0.5★ = 100, 5★ = 2750, each half star ≈ 294
    points). Scores can climb to 3000, so a 5★ film that beats another 5★ still gains.
-2. **Placement matches**: the new movie plays up to 5 head-to-heads against
-   movies with similar scores. You pick the better one; the winner gains points
-   and the loser drops, by how surprising the result was.
+2. **Placement matches**: the new movie plays up to 7 head-to-heads (fewer if your list
+   is small), always against a different film. It starts next to its starting score; if it
+   keeps winning (or losing) it jumps further each time, and once it has both a win and a
+   loss it's boxed in and each match halves the range, like guessing a number with
+   higher/lower answers. At the end its score is placed between the best film it beat and
+   the worst film that beat it. Re-rating a film places it the same way.
 3. **Play matches** any time to keep sharpening the list. New movies move a lot
    (K = 96 for their first 5 matches, 48 up to 15, then 32), so they settle fast.
 

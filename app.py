@@ -18,8 +18,10 @@ app.config["SECRET_KEY"] = "dev-movie-ranker"  # only used for flash messages
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024  # Letterboxd exports are small
 db.init_app(app)
 
-# How many matches a freshly added movie plays to find its spot.
-CALIBRATION_MATCHES = 5
+# How many matches a freshly added (or re-rated) movie plays to find its spot.
+# Each placement match roughly halves where it could belong, and 7 halvings
+# narrow ~128 films down to one spot. Smaller lists play fewer.
+PLACEMENT_MATCHES = 7
 # Used for the "how long will re-ranking take" estimate.
 SECONDS_PER_MATCH = 5
 RERANK_OPTIONS = (1, 2)
@@ -68,7 +70,7 @@ class Movie(db.Model):
 
     @property
     def provisional(self):
-        return self.matches < CALIBRATION_MATCHES
+        return self.matches < PLACEMENT_MATCHES
 
     def __repr__(self):
         return f"<Movie {self.title!r} {self.rating:.0f}>"
@@ -261,8 +263,15 @@ def duration(seconds):
 # ---------------------------------------------------------------- matchmaking
 
 def calibration_rounds():
-    """Placement matches for a new movie: 5, or fewer if you have few movies."""
-    return max(1, min(CALIBRATION_MATCHES, Movie.query.count() - 1))
+    """Placement matches for a new movie: up to 7, fewer for a small list.
+
+    About log2(films) + 1 matches places a film among the others, so 10 films
+    need 5 and you never face more than everyone else once.
+    """
+    others = Movie.query.count() - 1
+    if others < 1:
+        return 1
+    return max(1, min(PLACEMENT_MATCHES, math.ceil(math.log2(others + 1)) + 1, others))
 
 
 def opponents_faced(movie_id):
@@ -356,6 +365,118 @@ def pick_pair(focus=None, avoid=()):
 
     everyone = [m for m in movies if m.id != focus.id]
     opponent = choose_opponent(focus, everyone, pairs, recent)
+    return shuffled(focus, opponent) if opponent else None
+
+
+def placement_results(focus, round_no):
+    """This placement's results so far, oldest first: [(opponent, +1 win / -1 loss / 0 draw)].
+
+    A re-rated film keeps its old match history, so only the latest
+    round_no - 1 matches belong to the placement in progress.
+    """
+    if not round_no or round_no < 2:
+        return []
+    rows = (Match.query.filter(or_(Match.winner_id == focus.id, Match.loser_id == focus.id))
+            .order_by(Match.id.desc()).limit(round_no - 1).all())
+    results = []
+    for m in reversed(rows):
+        if m.draw:
+            outcome = 0
+        else:
+            outcome = 1 if m.winner_id == focus.id else -1
+        results.append((m.loser if m.winner_id == focus.id else m.winner, outcome))
+    return results
+
+
+def placement_opponent(focus, round_no, avoid=()):
+    """Pick the next placement opponent for the film being placed.
+
+    Works like a guessing game with higher/lower answers:
+    - First match: a film right next to its current score.
+    - Only wins so far (or only losses): keep climbing (or dropping) from its
+      current score, skipping further each time the streak goes on
+      (1, 2, 4, 8... films), in case its star rating was well off.
+    - Mixed results: the film it beat and the film that beat it box it in;
+      pick the film in the middle of that range, halving it each time.
+    Never repeats an opponent within the placement, and never picks a random
+    far-off film like free play does.
+    """
+    results = placement_results(focus, round_no)
+    faced = {opp.id for opp, _ in results}
+    others = [m for m in Movie.query.all() if m.id != focus.id]
+    pool = [m for m in others if m.id not in faced and m.id not in avoid]
+    pool = pool or [m for m in others if m.id not in faced] or others
+    if not pool:
+        return None
+
+    beat = [opp.rating for opp, r in results if r == 1]
+    lost = [opp.rating for opp, r in results if r == -1]
+    lo = max(beat) if beat else None   # it's better than this
+    hi = min(lost) if lost else None   # it's worse than this
+
+    by_rating = sorted(pool, key=lambda m: m.rating)
+    if lo is not None and hi is not None:
+        window = [m for m in by_rating if lo < m.rating < hi]
+        if window:
+            return window[len(window) // 2]  # halve the range
+        return min(pool, key=lambda m: abs(m.rating - focus.rating))  # inconsistent picks
+
+    # Length of the current run of wins (or losses) at the end.
+    streak, last = 0, results[-1][1] if results else 0
+    for _, r in reversed(results):
+        if r != last or r == 0:
+            break
+        streak += 1
+
+    if last == 1 and hi is None:      # only wins: look higher
+        side = [m for m in by_rating if m.rating > focus.rating]
+    elif last == -1 and lo is None:   # only losses: look lower
+        side = sorted((m for m in by_rating if m.rating < focus.rating),
+                      key=lambda m: -m.rating)
+    else:                             # first match, or only draws
+        closest = sorted(pool, key=lambda m: abs(m.rating - focus.rating))
+        return random.choice(closest[:2])
+    if not side:  # already at the very top (or bottom)
+        return min(pool, key=lambda m: abs(m.rating - focus.rating))
+    step = 2 ** max(0, streak - 1) - 1  # 0, 1, 3, 7... films past the next one
+    return side[min(step, len(side) - 1)]
+
+
+def settle_placement(focus, rounds):
+    """After the last placement match, make the score agree with your picks.
+
+    Elo moves in fixed-size steps, so a film can finish above a film that beat
+    it (or below one it beat). If so, put it between the best film it beat and
+    the worst film that beat it. The change is saved as part of the last match,
+    so Undo still restores everything.
+    """
+    results = placement_results(focus, rounds + 1)
+    beat = [opp.rating for opp, r in results if r == 1]
+    lost = [opp.rating for opp, r in results if r == -1]
+    lo = max(beat) if beat else None
+    hi = min(lost) if lost else None
+    if lo is not None and hi is not None and lo >= hi:
+        return  # contradictory picks: leave it to Elo
+    new = focus.rating
+    if hi is not None and new >= hi:
+        new = (lo + hi) / 2 if lo is not None else hi - 15
+    elif lo is not None and new <= lo:
+        new = (lo + hi) / 2 if hi is not None else lo + 15
+    new = elo.clamp(new)
+    if new == focus.rating:
+        return
+    last = (Match.query.filter(or_(Match.winner_id == focus.id, Match.loser_id == focus.id))
+            .order_by(Match.id.desc()).first())
+    if last.winner_id == focus.id:
+        last.winner_after = new
+    else:
+        last.loser_after = new
+    focus.rating = new
+    db.session.commit()
+
+
+def placement_pair(focus, round_no, avoid=()):
+    opponent = placement_opponent(focus, round_no, avoid)
     return shuffled(focus, opponent) if opponent else None
 
 
@@ -635,6 +756,7 @@ def match():
             return redirect(url_for("match", batch=batch.id))
         if focus and round_no:
             if round_no >= calibration_rounds():
+                settle_placement(focus, round_no)
                 place = Movie.query.filter(Movie.rating > focus.rating).count() + 1
                 flash(f"“{focus.title}” placed at #{place} ({focus.rating:.0f}).", "info")
                 return redirect(url_for("index"))
@@ -660,7 +782,10 @@ def match():
         left = rerank_remaining(batch)
         progress = {"done": max(0, total - left), "total": total, "left": left}
     else:
-        pair = pinned or pick_pair(focus, avoid)
+        if focus and round_no:
+            pair = pinned or placement_pair(focus, round_no, avoid)
+        else:
+            pair = pinned or pick_pair(focus, avoid)
         if focus and round_no:
             carry = {"focus": focus.id, "round": round_no}
 
