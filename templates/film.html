@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ movie.title }} · BetterBoxd{% endblock %}
+{% block body %}
+<p class="film-back">
+  {% if back %}
+    <a class="link" href="{{ back }}">← {{ 'Back to the match' if back_to_match else 'Back' }}</a>
+  {% else %}
+    <a class="link" href="{{ url_for('index') }}#movie-{{ movie.id }}">← Rankings</a>
+  {% endif %}
+</p>
+
+<article class="film-page">
+  <div class="film-poster">
+    {% set poster_size = 'w342' %}{% include "_poster.html" %}
+  </div>
+
+  <div class="film-body">
+    <p class="eyebrow-left">{{ 'Review by you' if movie.review else 'Your diary' }}</p>
+    <h1 class="film-title">{{ movie.title }}{% if movie.year %} <span class="year">{{ movie.year }}</span>{% endif %}</h1>
+
+    <p class="film-rating">
+      <span class="stars">{{ movie.stars|starstr }}</span>
+      {% if movie.watched_on %}
+        <span class="muted">Watched {{ movie.watched_on.strftime('%d %b %Y') }}</span>
+      {% endif %}
+    </p>
+
+    {% if movie.review %}
+      <div class="film-review">{{ movie.review }}</div>
+      {% if movie.reviewed_on %}
+        <p class="muted small">Reviewed {{ movie.reviewed_on.strftime('%d %b %Y') }}</p>
+      {% endif %}
+    {% else %}
+      <p class="muted film-review-empty">No review yet.
+        <a class="link" href="{{ url_for('edit', id=movie.id) }}#review">Write one</a></p>
+    {% endif %}
+
+    <dl class="film-stats">
+      <div><dt>Rank</dt><dd>#{{ rank }}</dd></div>
+      <div><dt>Score</dt><dd>{{ movie.rating|round|int }}</dd></div>
+      <div><dt>Record</dt><dd>{{ movie|record }}</dd></div>
+      <div><dt>Matches</dt><dd>{{ movie.matches }}</dd></div>
+    </dl>
+
+    <p class="row">
+      {% if back %}<a class="btn" href="{{ back }}">{{ 'Back to the match' if back_to_match else 'Back' }}</a>{% endif %}
+      <a class="btn ghost" href="{{ url_for('edit', id=movie.id) }}">Edit</a>
+      {% if movie.letterboxd_uri %}
+        <a class="btn ghost" href="{{ movie.letterboxd_uri }}" target="_blank" rel="noopener">Letterboxd</a>
+      {% endif %}
+    </p>
+  </div>
+</article>
+{% endblock %}

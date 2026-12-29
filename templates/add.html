@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Log a film · Movie Ranker{% endblock %}
+{% block title %}Log a film · BetterBoxd{% endblock %}
 {% block body %}
 <section class="card narrow">
   <h1>Log a film</h1>
@@ -9,8 +9,14 @@
 
   <form method="post" class="stack">
     <label for="title">Title</label>
-    <input id="title" name="title" type="text" value="{{ title }}" required autofocus
-           placeholder="e.g. The Godfather" maxlength="200">
+    <div class="film-search"{% if tmdb_enabled %} data-search-url="{{ url_for('search_films') }}"{% endif %}>
+      <input id="title" name="title" type="text" value="{{ title }}" required autofocus
+             placeholder="{{ 'Search for a film…' if tmdb_enabled else 'e.g. The Godfather' }}"
+             maxlength="200" autocomplete="off" role="combobox" aria-expanded="false"
+             aria-controls="film-results" aria-autocomplete="list">
+      <input type="hidden" name="tmdb_id" value="{{ tmdb_id or '' }}">
+      <ul class="film-results" id="film-results" role="listbox" hidden></ul>
+    </div>
 
     <label for="year">Year <span class="muted">(optional)</span></label>
     <input id="year" name="year" type="text" inputmode="numeric" pattern="[0-9]{4}"
@@ -23,6 +29,10 @@
     <span class="label">Your rating</span>
     {% set selected = None %}
     {% include "_star_input.html" %}
+
+    <label for="review">Review <span class="muted">(optional)</span></label>
+    <textarea id="review" name="review" rows="5" maxlength="20000"
+              placeholder="What did you think?">{{ review or '' }}</textarea>
 
     <button class="btn" type="submit">Save &amp; start matches</button>
   </form>

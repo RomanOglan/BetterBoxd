@@ -3,7 +3,7 @@ import os
 import random
 from datetime import date, datetime, timedelta, timezone
 
-from flask import Flask, flash, redirect, render_template, request, url_for
+from flask import Flask, flash, jsonify, redirect, render_template, request, url_for
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import func, or_, text
 
@@ -54,6 +54,9 @@ class Movie(db.Model):
     tmdb_id = db.Column(db.Integer, nullable=True)
     poster_path = db.Column(db.String(100), nullable=True)
     poster_checked = db.Column(db.Boolean, nullable=False, default=False)
+    # Your written review: imported from Letterboxd or typed in the app.
+    review = db.Column(db.Text, nullable=True)
+    reviewed_on = db.Column(db.Date, nullable=True)  # when the review was written
 
     @property
     def starting_rating(self):
@@ -118,6 +121,8 @@ class PendingFilm(db.Model):
     stars = db.Column(db.Float, nullable=True)
     movie_id = db.Column(db.Integer, db.ForeignKey("movie.id"), nullable=True)
     watched_on = db.Column(db.Date, nullable=True)
+    review = db.Column(db.Text, nullable=True)
+    reviewed_on = db.Column(db.Date, nullable=True)
 
     movie = db.relationship("Movie")
 
@@ -129,11 +134,13 @@ def migrate():
                          ("import_batch_id", "INTEGER"), ("tmdb_id", "INTEGER"),
                          ("poster_path", "VARCHAR(100)"),
                          ("poster_checked", "BOOLEAN NOT NULL DEFAULT 0"),
-                         ("draws", "INTEGER NOT NULL DEFAULT 0"), ("watched_on", "DATE")):
+                         ("draws", "INTEGER NOT NULL DEFAULT 0"), ("watched_on", "DATE"),
+                         ("review", "TEXT"), ("reviewed_on", "DATE")):
         if column not in existing:
             db.session.execute(text(f"ALTER TABLE movie ADD COLUMN {column} {kind}"))
     existing = {row[1] for row in db.session.execute(text("PRAGMA table_info(pending_film)"))}
-    for column, kind in (("stars", "FLOAT"), ("movie_id", "INTEGER"), ("watched_on", "DATE")):
+    for column, kind in (("stars", "FLOAT"), ("movie_id", "INTEGER"), ("watched_on", "DATE"),
+                         ("review", "TEXT"), ("reviewed_on", "DATE")):
         if column not in existing:
             db.session.execute(text(f"ALTER TABLE pending_film ADD COLUMN {column} {kind}"))
     existing = {row[1] for row in db.session.execute(text("PRAGMA table_info(match)"))}
@@ -488,6 +495,26 @@ def rerate(movie, stars):
     movie.matches = movie.wins = movie.losses = movie.draws = 0
 
 
+def set_review(movie, raw):
+    """Save a review typed in the app; it counts as written today if it changed."""
+    review = parse_review(raw)
+    if review != movie.review:
+        movie.review = review
+        movie.reviewed_on = date.today() if review else None
+
+
+def local_url(url, fallback):
+    """Only follow links back into this app."""
+    url = url or ""
+    return url if url.startswith("/") and not url.startswith("//") else fallback
+
+
+def parse_review(raw):
+    """Form text -> stored review (None when blank)."""
+    text = (raw or "").replace("\r\n", "\n").strip()
+    return text[:20000] or None
+
+
 @app.template_filter("rank")
 def rank_of(movie):
     return Movie.query.filter(Movie.rating > movie.rating).count() + 1
@@ -511,8 +538,28 @@ def rerate_confirm(id):
         flash("Pick a star rating.", "error")
         return redirect(url_for("edit", id=id))
     rerate(movie, stars)
+    if parse_review(request.form.get("review")):
+        set_review(movie, request.form.get("review"))
     db.session.commit()
     return after_rerate(movie)
+
+
+@app.route("/search")
+def search_films():
+    """Films matching the title being typed on the Log page (from TMDB)."""
+    if not posters.enabled():
+        return jsonify(enabled=False, results=[])
+    try:
+        hits = posters.suggest(request.args.get("q", ""))
+    except posters.LookupError_:
+        return jsonify(enabled=True, error="Couldn't reach TMDB.", results=[]), 502
+    have = {(m.title.strip().lower(), m.year): m for m in Movie.query.all()}
+    by_tmdb = {m.tmdb_id: m for m in have.values() if m.tmdb_id}
+    for hit in hits:
+        mine = by_tmdb.get(hit["tmdb_id"]) or have.get((hit["title"].lower(), hit["year"]))
+        hit["in_list"] = bool(mine)
+        hit["poster"] = posters.image_url(hit["poster_path"], "w92")
+    return jsonify(enabled=True, results=hits)
 
 
 @app.route("/add", methods=["GET", "POST"])
@@ -522,21 +569,35 @@ def add():
         year = parse_year(request.form.get("year"))
         stars = parse_stars(request.form.get("stars"))
         watched_on = parse_date(request.form.get("watched_on")) or date.today()
+        review = parse_review(request.form.get("review"))
+        tmdb_id = request.form.get("tmdb_id", type=int)
 
         if not title:
             flash("Give the movie a title.", "error")
-            return render_template("add.html", title=title, year=year, watched_on=watched_on.isoformat()), 400
+            return render_template("add.html", title=title, year=year, tmdb_id=tmdb_id,
+                                   watched_on=watched_on.isoformat(), review=review), 400
         if stars is None:
             flash("Pick a star rating (half stars are fine).", "error")
-            return render_template("add.html", title=title, year=year, watched_on=watched_on.isoformat()), 400
+            return render_template("add.html", title=title, year=year, tmdb_id=tmdb_id,
+                                   watched_on=watched_on.isoformat(), review=review), 400
         exists = find_existing(title, year)
         if exists:
             # Never a second copy: offer to overwrite the existing rating instead.
             return render_template("rerate_warning.html", movie=exists, new_stars=stars,
-                                   rank=rank_of(exists), source="add"), 409
+                                   rank=rank_of(exists), source="add", review=review), 409
 
         movie = Movie(title=title, year=year, stars=stars, rating=elo.stars_to_elo(stars),
-                      watched_on=watched_on)
+                      watched_on=watched_on, review=review,
+                      reviewed_on=date.today() if review else None)
+        if tmdb_id and posters.enabled():
+            # Picked from search: use exactly that film's poster instead of guessing.
+            try:
+                hit = posters.by_id(tmdb_id)
+            except posters.LookupError_:
+                hit = None
+            if hit:
+                movie.tmdb_id, movie.poster_path = hit["tmdb_id"], hit["poster_path"]
+                movie.poster_checked = True
         db.session.add(movie)
         db.session.commit()
         fetch_posters([movie])
@@ -585,8 +646,12 @@ def match():
     # Hidden fields that keep the current mode going between matches.
     carry = {}
     progress = None
+    # Coming back from a film's page: show the same two films again.
+    pinned = [db.session.get(Movie, int(x)) for x in request.args.get("pair", "").split(",")
+              if x.isdigit()]
+    pinned = pinned if len(pinned) == 2 and all(pinned) and pinned[0].id != pinned[1].id else None
     if batch:
-        pair = rerank_pair(batch, avoid)
+        pair = pinned or rerank_pair(batch, avoid)
         if pair is None:
             flash("Re-ranking done. Your imported films are sorted.", "info")
             return redirect(url_for("index"))
@@ -595,7 +660,7 @@ def match():
         left = rerank_remaining(batch)
         progress = {"done": max(0, total - left), "total": total, "left": left}
     else:
-        pair = pick_pair(focus, avoid)
+        pair = pinned or pick_pair(focus, avoid)
         if focus and round_no:
             carry = {"focus": focus.id, "round": round_no}
 
@@ -603,15 +668,34 @@ def match():
         flash("You need at least two movies to play a match.", "error")
         return redirect(url_for("add"))
 
+    a, b = pair
+    a_wins = elo.play_match(a.rating, b.rating, a.matches, b.matches)
+    b_wins = elo.play_match(b.rating, a.rating, b.matches, a.matches)
+    drawn = elo.play_draw(a.rating, b.rating, a.matches, b.matches)
+    outcomes = [  # (label, change for a, change for b)
+        (f"{a.title} wins", a_wins[0] - a.rating, a_wins[1] - b.rating),
+        ("Draw", drawn[0] - a.rating, drawn[1] - b.rating),
+        (f"{b.title} wins", b_wins[1] - a.rating, b_wins[0] - b.rating),
+    ]
     return render_template(
         "match.html",
-        a=pair[0], b=pair[1],
+        a=a, b=b, outcomes=outcomes,
+        here=url_for("match", pair=f"{a.id},{b.id}", **carry),
         focus=focus, round_no=round_no,
         batch=batch, progress=progress, carry=carry,
         calibration=calibration_rounds(),
         seconds_per_match=SECONDS_PER_MATCH,
         expected_a=elo.expected_score(pair[0].rating, pair[1].rating),
     )
+
+
+@app.route("/film/<int:id>")
+def film(id):
+    """A film's own page: poster, your stars, watch date and full review."""
+    movie = db.get_or_404(Movie, id)
+    back = local_url(request.args.get("back"), "")
+    return render_template("film.html", movie=movie, rank=rank_of(movie), back=back,
+                           back_to_match=back.startswith("/match"))
 
 
 @app.route("/undo", methods=["POST"])
@@ -657,6 +741,8 @@ def edit(id):
                 movie.poster_checked = False  # try again under the new title
         if "watched_on" in request.form:
             movie.watched_on = parse_date(request.form.get("watched_on"))
+        if "review" in request.form:
+            set_review(movie, request.form.get("review"))
         if request.form.get("remove_poster"):
             movie.tmdb_id = movie.poster_path = None
             movie.poster_checked = True
@@ -720,8 +806,8 @@ def delete(id):
     db.session.delete(movie)
     db.session.commit()
     # From the match screen ("Don't remember it"): carry on ranking.
-    next_url = request.form.get("next", "")
-    if next_url.startswith("/") and not next_url.startswith("//"):
+    next_url = local_url(request.form.get("next"), "")
+    if next_url:
         flash(f"Deleted “{movie.title}”. To bring it back, log it again with a star rating. "
               "Here's another match.", "info")
         return redirect(next_url)
@@ -849,10 +935,22 @@ def import_letterboxd():
 
     batch = ImportBatch(skipped=0)
     db.session.add(batch)
+    reviews_added = 0
+
+    def fill_in(existing, film):
+        """Fill a watch date or review the film is missing; never overwrite yours."""
+        nonlocal reviews_added
+        if not existing.watched_on and film.get("watched_on"):
+            existing.watched_on = parse_date(film["watched_on"])
+        if not existing.review and film.get("review"):
+            existing.review = film["review"]
+            existing.reviewed_on = parse_date(film.get("reviewed_on"))
+            reviews_added += 1
+
     for film in rated:
         existing = already_have(film)
-        if existing and not existing.watched_on and film.get("watched_on"):
-            existing.watched_on = parse_date(film["watched_on"])  # fill in a missing watch date
+        if existing:
+            fill_in(existing, film)
         if existing:
             if existing.stars != film["stars"]:
                 # Letterboxd has a different, newer rating: ask before overwriting.
@@ -865,23 +963,31 @@ def import_letterboxd():
             title=film["title"], year=film["year"], letterboxd_uri=film["uri"],
             stars=film["stars"], rating=elo.stars_to_elo(film["stars"]),
             import_batch=batch, watched_on=parse_date(film.get("watched_on")),
+            review=film.get("review"), reviewed_on=parse_date(film.get("reviewed_on")),
         ))
+        if film.get("review"):
+            reviews_added += 1
     for film in unrated:
         existing = already_have(film)
-        if existing and not existing.watched_on and film.get("watched_on"):
-            existing.watched_on = parse_date(film["watched_on"])
         if existing:
+            fill_in(existing, film)
             batch.skipped += 1
             continue
         db.session.add(PendingFilm(batch=batch, title=film["title"], year=film["year"],
                                    letterboxd_uri=film["uri"],
-                                   watched_on=parse_date(film.get("watched_on"))))
+                                   watched_on=parse_date(film.get("watched_on")),
+                                   review=film.get("review"),
+                                   reviewed_on=parse_date(film.get("reviewed_on"))))
     db.session.commit()
     fetch_posters(batch.movies)
 
+    plural = "" if reviews_added == 1 else "s"
     if not batch.movies and not batch.pending:
-        flash(f"Nothing new to import: all {batch.skipped} films are already in your list.", "info")
+        note = f" Added {reviews_added} review{plural}." if reviews_added else ""
+        flash(f"Nothing new to import: all {batch.skipped} films are already in your list.{note}", "info")
         return redirect(url_for("index"))
+    if reviews_added:
+        flash(f"Brought in {reviews_added} review{plural} from Letterboxd.", "info")
     return redirect(url_for("import_summary", id=batch.id))
 
 
@@ -988,11 +1094,14 @@ def import_unrated(id):
             if rated:  # added by hand since the import: overwrite, never duplicate
                 rerate(rated, stars)
                 rated.import_batch = batch
+                if not rated.review and film.review:
+                    rated.review, rated.reviewed_on = film.review, film.reviewed_on
             else:
                 rated = Movie(
                     title=film.title, year=film.year, letterboxd_uri=film.letterboxd_uri,
                     stars=stars, rating=elo.stars_to_elo(stars), import_batch=batch,
-                    watched_on=film.watched_on,
+                    watched_on=film.watched_on, review=film.review,
+                    reviewed_on=film.reviewed_on,
                 )
                 db.session.add(rated)
         db.session.delete(film)

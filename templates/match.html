@@ -1,5 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Which is better? · Movie Ranker{% endblock %}
+{% block title %}Which is better? · BetterBoxd{% endblock %}
+{% macro delta(change) -%}
+  {%- set n = change|round|int -%}
+  <span class="{{ 'up' if n > 0 else 'down' if n < 0 else 'even' }}">{{ '+' ~ n if n > 0 else '−' ~ (-n) if n < 0 else '±0' }}</span>
+{%- endmacro %}
 {% block body %}
 <section class="match">
   {% if progress %}
@@ -17,6 +21,11 @@
     {% for pick, other, side in [(a, b, 'left'), (b, a, 'right')] %}
       {% set movie = pick %}
       <div class="contender-col">
+        <a class="contender-poster" href="{{ url_for('film', id=pick.id, back=here) }}"
+           title="{{ 'Read your review' if pick.review else 'Film details' }}">
+          {% include "_poster.html" %}
+          <span class="poster-hover">{{ 'Read review' if pick.review else 'Details' }}</span>
+        </a>
         <form method="post" class="contender-form">
           <input type="hidden" name="winner" value="{{ pick.id }}">
           <input type="hidden" name="loser" value="{{ other.id }}">
@@ -24,12 +33,11 @@
             <input type="hidden" name="{{ name }}" value="{{ value }}">
           {% endfor %}
           <button type="submit" class="contender" data-key="{{ side }}">
-            {% include "_poster.html" %}
-            <span class="contender-title">{{ pick.title }}{% if pick.year %} <span class="year">{{ pick.year }}</span>{% endif %}</span>
-            <span class="contender-meta">
-              <span class="stars">{{ pick.stars|starstr }}</span>
-              &nbsp;{{ pick.rating|round|int }} · {{ pick|record }}
-            </span>
+            <span class="contender-title">{{ pick.title }}</span>
+            <span class="contender-year">{{ pick.year or '' }}</span>
+            <span class="stars">{{ pick.stars|starstr }}</span>
+            <span class="contender-meta">{{ pick.rating|round|int }} · {{ pick|record }}</span>
+            <span class="contender-pick">Pick this one</span>
           </button>
         </form>
         {# Don't remember watching it? Delete it completely; re-rank it to bring it back. #}
@@ -66,9 +74,15 @@
     {% endif %}
   </div>
 
-  <p class="odds center">
-    Expected: {{ a.title }} {{ (expected_a * 100)|round|int }}% · {{ b.title }} {{ 100 - (expected_a * 100)|round|int }}%
-    <br>← → pick · ↑ draw · ↓ skip
-  </p>
+  <table class="outcomes">
+    <colgroup><col class="side"><col><col class="side"></colgroup>
+    <thead><tr><th>{{ a.title }}</th><th>Rating change</th><th>{{ b.title }}</th></tr></thead>
+    <tbody>
+      {% for label, change_a, change_b in outcomes %}
+        <tr><td>{{ delta(change_a) }}</td><th>{{ label }}</th><td>{{ delta(change_b) }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="odds center">← → pick · ↑ draw · ↓ skip · click a poster to read the review</p>
 </section>
 {% endblock %}

@@ -109,6 +109,39 @@ def search(title, year=None):
     return {"tmdb_id": hit["id"], "poster_path": hit["poster_path"]} if hit else None
 
 
+def suggest(query, limit=8):
+    """Films matching what you've typed so far, most relevant first.
+
+    Returns a list of {'tmdb_id', 'title', 'year', 'poster_path', 'original_title'}.
+    Raises LookupError_ on network/auth problems.
+    """
+    query = (query or "").strip()
+    if len(query) < 2:
+        return []
+    data = _get("/search/movie", {"query": query, "include_adult": "false"}) or {}
+    want = _norm(query)
+
+    def rank(r):
+        # Like Letterboxd: titles that start with what you typed first, then the
+        # films people actually watch (popularity), not obscure exact matches.
+        names = (_norm(r.get("title", "")), _norm(r.get("original_title", "")))
+        starts = any(n.startswith(want) for n in names)
+        return (starts, r.get("popularity") or 0)
+
+    out = []
+    for r in sorted(data.get("results", []), key=rank, reverse=True)[:limit]:
+        if not r.get("title"):
+            continue
+        out.append({
+            "tmdb_id": r["id"],
+            "title": r["title"],
+            "original_title": r.get("original_title") if r.get("original_title") != r["title"] else None,
+            "year": _year(r),
+            "poster_path": r.get("poster_path"),
+        })
+    return out
+
+
 def by_id(tmdb_id):
     """Look up one movie by TMDB id. Returns the same shape as search()."""
     data = _get(f"/movie/{int(tmdb_id)}")

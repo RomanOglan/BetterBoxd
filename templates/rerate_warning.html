@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Already ranked · Movie Ranker{% endblock %}
+{% block title %}Already ranked · BetterBoxd{% endblock %}
 {% block body %}
 <section class="card narrow">
   <div class="warning">
@@ -22,6 +22,7 @@
 
   <form method="post" action="{{ url_for('rerate_confirm', id=movie.id) }}" class="row">
     <input type="hidden" name="stars" value="{{ new_stars }}">
+    {% if review %}<input type="hidden" name="review" value="{{ review }}">{% endif %}
     <button class="btn danger-btn" type="submit">Overwrite ranking</button>
     <a class="btn ghost" href="{{ url_for('index') }}">Keep current</a>
   </form>

@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Movie Ranker{% endblock %}</title>
+  <title>{% block title %}BetterBoxd{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
 </head>
 <body>
   <div class="topbar-wrap">
     <header class="topbar">
-      <a class="brand" href="{{ url_for('index') }}">Movie Ranker</a>
+      <a class="brand" href="{{ url_for('index') }}">BetterBoxd</a>
       <nav>
         <a href="{{ url_for('index') }}" class="{{ 'active' if request.endpoint == 'index' }}">Rankings</a>
         <a href="{{ url_for('match') }}" class="{{ 'active' if request.endpoint == 'match' }}">Matches</a>

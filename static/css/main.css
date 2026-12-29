@@ -441,14 +441,16 @@ input[type="date"].short-date {
 
 .diary-list { list-style: none; padding: 0; margin: 0; }
 .diary-list li {
-  display: grid; grid-template-columns: 28px 30px auto auto auto 1fr; gap: 10px; align-items: center;
+  display: flex; gap: 10px; align-items: center;
   padding: 7px 0; border-bottom: 1px solid var(--line);
 }
 .diary-list .poster { width: 30px; }
 .diary-list .poster-title { display: none; }
 .diary-day { font-family: var(--serif); font-weight: 700; font-size: 16px; color: var(--text-soft); text-align: right; }
 .diary-title { font-family: var(--serif); font-weight: 700; color: var(--bright); }
-.diary-list .muted.small { justify-self: end; }
+.diary-day { flex: 0 0 28px; }
+.diary-list .poster { flex: none; }
+.diary-list .muted.small { margin-left: auto; }
 
 /* ---------------------------------------------------------------- date picker */
 .datepick { position: relative; align-self: flex-start; }
@@ -493,3 +495,138 @@ input[type="date"].short-date {
   display: flex; gap: 16px; margin-top: 10px; padding-top: 10px;
   border-top: 1px solid var(--line); font-size: 13px;
 }
+
+/* ---------------------------------------------------------------- reviews */
+textarea {
+  background: #2c3440; color: var(--heading);
+  border: 0; border-radius: 3px; box-shadow: inset 0 -1px 0 #456;
+  padding: 10px 12px; font: 15px/1.55 var(--serif); resize: vertical; width: 100%;
+}
+textarea:focus { outline: none; background: #fff; color: #111; }
+.review { margin-top: 6px; }
+.review summary {
+  display: inline-block; cursor: pointer; list-style: none;
+  font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-soft);
+}
+.review summary::-webkit-details-marker { display: none; }
+.review summary::before { content: "\25B8"; margin-right: 5px; }
+.review[open] summary::before { content: "\25BE"; }
+.review summary:hover { color: var(--blue); }
+.review p {
+  margin: 6px 0 2px; max-width: 62ch; white-space: pre-line;
+  font: 14px/1.6 var(--serif); color: var(--text);
+  border-left: 2px solid var(--line-strong); padding-left: 12px;
+}
+.diary-review {
+  font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--text-soft); text-decoration: none;
+}
+.diary-review:hover { color: var(--blue); }
+
+/* ---------------------------------------------------------------- match: info, posters, outcomes */
+.contender-poster { position: relative; display: block; text-decoration: none; }
+.contender-poster .poster { width: 100%; transition: filter .12s; }
+.contender-poster .poster-title { font-size: 22px; }
+.poster-hover {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  background: rgba(20, 24, 28, .88); color: var(--bright); border-radius: 3px;
+  padding: 5px 10px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+  opacity: 0; transition: opacity .12s; pointer-events: none; white-space: nowrap;
+}
+.contender-poster:hover .poster, .contender-poster:focus-visible .poster { filter: brightness(.8); }
+.contender-poster:hover .poster-hover, .contender-poster:focus-visible .poster-hover { opacity: 1; }
+.contender {
+  align-items: center; gap: 4px; padding: 10px 8px 12px; border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.contender:hover, .contender:focus-visible { box-shadow: inset 0 0 0 2px var(--green); background: rgba(0, 192, 48, .06); }
+.contender.picked { box-shadow: inset 0 0 0 2px var(--green); background: rgba(0, 192, 48, .14); }
+.contender-title { display: block; line-height: 1.25; }
+.contender-year { display: block; min-height: 1em; font-size: 13px; color: var(--text-soft); }
+.contender .stars { display: block; font-size: 15px; }
+.contender-meta { display: block; }
+.contender-pick {
+  margin-top: 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--green);
+}
+.outcomes { margin: 22px auto 0; border-collapse: collapse; font-size: 13px; }
+.outcomes th, .outcomes td { padding: 5px 14px; }
+.outcomes thead th {
+  font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--text-soft); border-bottom: 1px solid var(--line); max-width: 220px;
+}
+.outcomes thead th:first-child, .outcomes td:first-child { text-align: right; }
+.outcomes thead th:last-child, .outcomes td:last-child { text-align: left; }
+.outcomes tbody th { font-weight: 400; color: var(--text); text-align: center; }
+.outcomes td { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 60px; }
+.outcomes .up, .outcomes .down { font-size: 13px; margin: 0; }
+.outcomes .even { color: var(--text-soft); }
+
+/* ---------------------------------------------------------------- film page */
+.film-back { margin: 0 0 16px; font-size: 13px; }
+.film-page { display: grid; grid-template-columns: 230px 1fr; gap: 32px; align-items: start; }
+.film-poster .poster { width: 100%; }
+.film-poster .poster-title { font-size: 22px; }
+.eyebrow-left {
+  margin: 0 0 6px; font-size: 12px; letter-spacing: .075em; text-transform: uppercase; color: var(--text-soft);
+}
+.film-title { margin: 0 0 8px; }
+.film-title .year { font-size: .6em; font-weight: 400; }
+.film-rating { display: flex; align-items: center; gap: 14px; margin: 0 0 18px; font-size: 14px; }
+.film-rating .stars { font-size: 18px; }
+.film-review {
+  white-space: pre-line; font: 17px/1.7 var(--serif); color: var(--heading);
+  max-width: 64ch; margin-bottom: 10px;
+}
+.film-review-empty { margin: 0 0 18px; }
+.film-stats { display: flex; gap: 28px; margin: 22px 0; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.film-stats div { display: flex; flex-direction: column; gap: 2px; }
+.film-stats dt { font-size: 11px; letter-spacing: .075em; text-transform: uppercase; color: var(--text-soft); }
+.film-stats dd { margin: 0; color: var(--heading); font-size: 16px; }
+@media (max-width: 640px) {
+  .film-page { grid-template-columns: 1fr; }
+  .film-poster { max-width: 180px; }
+  .film-stats { gap: 18px; flex-wrap: wrap; }
+}
+
+/* ---------------------------------------------------------------- match: matching columns
+   Both info boxes are the same height; the shorter title gets the extra space, so the
+   year, stars, score and "I don't remember" links line up across the two films. */
+.versus { align-items: stretch; }
+.contender-col { height: 100%; }
+.contender-form { flex: 1; }
+.contender-title {
+  flex: 1; display: flex; align-items: center; justify-content: center; text-align: center;
+}
+/* Score-change table: each film's numbers sit centred under that film. */
+.outcomes { width: 100%; table-layout: fixed; }
+.outcomes col.side { width: 34%; }
+.outcomes th, .outcomes td,
+.outcomes thead th:first-child, .outcomes td:first-child,
+.outcomes thead th:last-child, .outcomes td:last-child { text-align: center; }
+.outcomes thead th { max-width: none; }
+.outcomes tbody th { font-size: 12px; color: var(--text-soft); }
+
+/* ---------------------------------------------------------------- film search (Log page) */
+.film-search { position: relative; }
+.film-search input[name="title"] { width: 100%; }
+.film-results {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30;
+  list-style: none; margin: 0; padding: 4px 0; max-height: 380px; overflow-y: auto;
+  background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: 4px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+}
+.film-results[hidden] { display: none; }
+.film-results li {
+  display: flex; align-items: center; gap: 12px; padding: 6px 12px; cursor: pointer;
+}
+.film-results li.active { background: #2c3440; }
+.film-results .film-thumb {
+  flex: none; width: 34px; height: 51px; object-fit: cover; border-radius: 2px;
+  background: #2c3440; box-shadow: inset 0 0 0 1px rgba(221, 238, 255, .15);
+}
+.film-result-text { flex: 1; min-width: 0; }
+.film-result-text strong { font-family: var(--serif); color: var(--bright); font-size: 15px; }
+.film-result-text .year { color: var(--text-soft); font-size: 13px; }
+.film-result-text small { display: block; color: var(--text-soft); font-size: 12px; }
+.film-results .tag { flex: none; }
+.film-results-note { color: var(--text-soft); font-size: 13px; cursor: default !important; }

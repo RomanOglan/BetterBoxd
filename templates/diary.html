@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Diary · Movie Ranker{% endblock %}
+{% block title %}Diary · BetterBoxd{% endblock %}
 {% block body %}
 <section class="hero">
   <div>
@@ -66,6 +66,8 @@
         <a class="diary-title" href="{{ url_for('edit', id=m.id) }}">{{ m.title }}</a>
         {% if m.year %}<span class="year">{{ m.year }}</span>{% endif %}
         <span class="stars">{{ m.stars|starstr }}</span>
+        {% if m.review %}<a class="diary-review" href="{{ url_for('film', id=m.id, back=request.full_path) }}"
+           title="{{ m.review|truncate(200) }}">Review</a>{% endif %}
         <span class="muted small">#{{ m|rank }}</span>
       </li>
     {% endfor %}

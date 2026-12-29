@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Edit {{ movie.title }} · Movie Ranker{% endblock %}
+{% block title %}Edit {{ movie.title }} · BetterBoxd{% endblock %}
 {% block body %}
 <section class="card narrow">
   <h1>Edit movie</h1>
@@ -11,6 +11,10 @@
     <label for="watched_on">Watched on</label>
     {% set date_value = movie.watched_on.isoformat() if movie.watched_on else '' %}{% set allow_clear = True %}
     {% include "_date_input.html" %}
+
+    <label for="review">Review</label>
+    <textarea id="review" name="review" rows="7" maxlength="20000"
+              placeholder="No review yet. What did you think?">{{ movie.review or '' }}</textarea>
 
     <span class="label">Poster</span>
     <div class="poster-edit">

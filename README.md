@@ -1,8 +1,10 @@
-# Dynamic Movie Ranker
+# BetterBoxd
 
 Rank every movie you've seen with a chess-style Elo system.
 
-1. **Add a movie** and give it a star rating (0.5–5, half stars allowed).
+1. **Add a movie** and give it a star rating (0.5–5, half stars allowed). With a TMDB
+   token (see Posters) the title box searches as you type, like Letterboxd; pick a film
+   to fill in its title, year and poster.
    That sets its starting score (0.5★ = 100, 5★ = 2750, each half star ≈ 294
    points). Scores can climb to 3000, so a 5★ film that beats another 5★ still gains.
 2. **Placement matches**: the new movie plays up to 5 head-to-heads against
@@ -46,6 +48,16 @@ shows generated poster tiles instead.
 
 The token is read from the environment and never stored in the code or database.
 
+## Reviews
+
+Write a review when you log a film (optional), or add and edit one on its Edit page.
+Importing from Letterboxd brings in your written reviews from `reviews.csv` (the most
+recent one if you reviewed a film more than once). Re-importing fills in reviews for
+films that don't have one yet and never overwrites one you wrote in the app.
+Reviews show under each film on the rankings page. Click a poster on the match screen to
+open the film's page (stars, watch date, full review and when you wrote it), then go back
+to the same match.
+
 ## One ranking per film
 
 Every film appears once. If Letterboxd has a film more than once (for example a
@@ -54,7 +66,8 @@ Re-rating a film you already have, by adding it again, from its Edit page, or
 through a re-import with a changed rating, **overwrites** its ranking after a
 warning: it restarts from the new stars and plays placement matches again.
 
-Keyboard on the match screen: `←` / `→` pick a side, `↓` skips.
+Keyboard on the match screen: `←` / `→` pick a side, `↑` draws, `↓` skips. Under the
+buttons you can see how each result (either win, or a draw) would change both scores.
 You can undo the last match, re-rate a movie from scratch, or view the full match history.
 
 ## Run it

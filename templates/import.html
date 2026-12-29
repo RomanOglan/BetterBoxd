@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Import from Letterboxd · Movie Ranker{% endblock %}
+{% block title %}Import from Letterboxd · BetterBoxd{% endblock %}
 {% block body %}
 <section class="import">
   <h1>Import from Letterboxd</h1>
@@ -57,7 +57,7 @@
   </ol>
   <p class="muted small">No need to unzip it. If you'd rather, you can upload
     <code>ratings.csv</code> on its own, plus <code>watched.csv</code> to include films
-    you logged without rating.</p>
+    you logged without rating and <code>reviews.csv</code> to bring in your written reviews.</p>
 
   <h2 class="section-heading"><span>2 · Upload it here</span></h2>
   <form method="post" enctype="multipart/form-data" class="stack upload">
@@ -70,7 +70,8 @@
 
   <h2 class="section-heading"><span>What happens next</span></h2>
   <ul class="steps plain">
-    <li>Films already in your list are skipped, so it's safe to import again later.</li>
+    <li>Films already in your list are skipped, so it's safe to import again later.
+      Any reviews or watch dates they're missing are filled in from Letterboxd; ones you wrote here are kept.</li>
     <li>Films you logged but never rated are kept aside for you to rate or skip.</li>
     <li>You can then play a quick round of matches to sort out films that share the same star rating.
       It's optional, and you'll see how long it'll take first.</li>

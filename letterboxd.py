@@ -9,7 +9,9 @@ files. Two of them matter here:
 Films in watched.csv but not in ratings.csv were logged without a rating.
 """
 import csv
+import html
 import io
+import re
 import zipfile
 
 import elo
@@ -54,6 +56,21 @@ def _date(text):
     if len(text) == 10 and text[4] == "-" and text[7] == "-" and text.replace("-", "").isdigit():
         return text
     return None
+
+
+def clean_review(text):
+    """Letterboxd review text -> plain text with paragraph breaks kept.
+
+    The export keeps the little HTML Letterboxd allows (<i>, <b>, <br />,
+    links, &amp; entities). Line breaks are kept; other tags are dropped.
+    """
+    text = (text or "").replace("\r\n", "\n")
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I)
+    text = re.sub(r"</p>\s*<p[^>]*>", "\n\n", text, flags=re.I)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = html.unescape(text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip() or None
 
 
 def film_key(title, year):
@@ -114,6 +131,7 @@ def read_files(files):
     films = {}    # film key -> film dict (title, year, uri), first seen wins
     watched = {}  # film key -> earliest date you logged watching it
     rated_on = {} # film key -> earliest rating date (fallback watch date)
+    reviews = {}  # film key -> (sort date, review text, date written), newest wins
     for kind, text in texts:
         for row in _rows(text):
             film = _film(row)
@@ -131,6 +149,12 @@ def read_files(files):
                 bucket = rated_on if kind == "ratings" else watched
                 if key not in bucket or day < bucket[key]:
                     bucket[key] = day
+            if kind == "reviews":
+                review = clean_review(row.get("Review"))
+                written = _date(row.get("Date"))
+                when = _date(row.get("Watched Date")) or written or ""
+                if review and (key not in reviews or when >= reviews[key][0]):
+                    reviews[key] = (when, review, written)
             if kind == "watched":
                 continue
             try:
@@ -146,6 +170,8 @@ def read_files(files):
     rated, unrated = [], []
     for key, film in films.items():
         film["watched_on"] = watched.get(key) or rated_on.get(key)
+        film["review"] = reviews[key][1] if key in reviews else None
+        film["reviewed_on"] = reviews[key][2] if key in reviews else None
         if key in latest:
             rated.append({**film, "stars": latest[key][2]})
         else:

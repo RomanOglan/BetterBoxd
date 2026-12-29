@@ -184,3 +184,114 @@ document.querySelectorAll(".datepick").forEach((box) => {
 
   showText();
 });
+
+// ---------------------------------------------------------------- film search (Log page)
+// Type a title and pick the film from TMDB: fills in the title and year and uses
+// that exact film's poster.
+document.querySelectorAll(".film-search[data-search-url]").forEach((box) => {
+  const input = box.querySelector('input[name="title"]');
+  const tmdb = box.querySelector('input[name="tmdb_id"]');
+  const list = box.querySelector(".film-results");
+  const year = document.querySelector('input[name="year"]');
+  let results = [], active = -1, timer = null, controller = null, picked = input.value;
+
+  const show = (open) => {
+    list.hidden = !open;
+    input.setAttribute("aria-expanded", String(open));
+  };
+  const highlight = (i) => {
+    active = i;
+    [...list.children].forEach((li, n) => li.classList.toggle("active", n === i));
+    if (list.children[i]) list.children[i].scrollIntoView({ block: "nearest" });
+  };
+  const message = (text) => {
+    list.innerHTML = "";
+    const li = document.createElement("li");
+    li.className = "film-results-note";
+    li.textContent = text;
+    list.appendChild(li);
+    results = [];
+    show(true);
+  };
+  const render = () => {
+    list.innerHTML = "";
+    active = -1;
+    if (!results.length) { message("No films found. You can still log it by typing the title."); return; }
+    results.forEach((film, i) => {
+      const li = document.createElement("li");
+      li.setAttribute("role", "option");
+      const thumb = document.createElement(film.poster ? "img" : "span");
+      thumb.className = "film-thumb";
+      if (film.poster) { thumb.src = film.poster; thumb.alt = ""; thumb.loading = "lazy"; }
+      const text = document.createElement("span");
+      text.className = "film-result-text";
+      const name = document.createElement("strong");
+      name.textContent = film.title;
+      text.appendChild(name);
+      if (film.year) {
+        const y = document.createElement("span");
+        y.className = "year";
+        y.textContent = ` ${film.year}`;
+        text.appendChild(y);
+      }
+      if (film.original_title) {
+        const o = document.createElement("small");
+        o.textContent = film.original_title;
+        text.appendChild(o);
+      }
+      li.append(thumb, text);
+      if (film.in_list) {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = "In your list";
+        li.appendChild(tag);
+      }
+      li.addEventListener("mousedown", (e) => { e.preventDefault(); choose(i); });
+      li.addEventListener("mousemove", () => { if (active !== i) highlight(i); });
+      list.appendChild(li);
+    });
+    show(true);
+  };
+  const choose = (i) => {
+    const film = results[i];
+    if (!film) return;
+    input.value = film.title;
+    picked = film.title;
+    tmdb.value = film.tmdb_id;
+    if (year) year.value = film.year || "";
+    show(false);
+    const next = document.querySelector(".datepick-field") || year;
+    if (next) next.focus();
+  };
+  const search = async (q) => {
+    if (controller) controller.abort();
+    controller = new AbortController();
+    try {
+      const resp = await fetch(`${box.dataset.searchUrl}?q=${encodeURIComponent(q)}`, { signal: controller.signal });
+      const data = await resp.json();
+      if (input.value.trim() !== q) return; // typed more since
+      if (data.error) { message(data.error + " Type the title to log it anyway."); return; }
+      results = data.results || [];
+      render();
+    } catch (err) {
+      if (err.name !== "AbortError") message("Search isn't available right now. Type the title to log it anyway.");
+    }
+  };
+
+  input.addEventListener("input", () => {
+    if (input.value !== picked) tmdb.value = ""; // edited after picking: no longer that film
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 2) { show(false); return; }
+    timer = setTimeout(() => search(q), 250);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (list.hidden || !results.length) { if (e.key === "Escape") show(false); return; }
+    if (e.key === "ArrowDown") { e.preventDefault(); highlight(Math.min(active + 1, results.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); highlight(Math.max(active - 1, 0)); }
+    else if (e.key === "Enter" && active >= 0) { e.preventDefault(); choose(active); }
+    else if (e.key === "Escape") { e.preventDefault(); show(false); }
+  });
+  input.addEventListener("blur", () => setTimeout(() => show(false), 120));
+  input.addEventListener("focus", () => { if (results.length && input.value !== picked) show(true); });
+});

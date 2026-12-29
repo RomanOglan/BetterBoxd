@@ -63,6 +63,13 @@
             <span class="stars" title="You rated it {{ m.stars }}">{{ m.stars|starstr }}</span>
             {% if m.current_stars != m.stars %}now playing like {{ m.current_stars }} · {% endif %}{{ m|record }}
           </div>
+          {% if m.review %}
+            <details class="review">
+              <summary>Review</summary>
+              <p>{{ m.review }}</p>
+              <a class="link small" href="{{ url_for('film', id=m.id) }}">Open review page</a>
+            </details>
+          {% endif %}
         </div>
         {% if swap_from %}
         <div class="rank-actions swap-actions">
