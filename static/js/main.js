@@ -333,14 +333,13 @@ if (rankSearch) {
 // and saves the choice in the background.
 document.querySelectorAll("form[data-star-switch]").forEach((form) => {
   const btn = form.querySelector('[role="switch"]');
-  const [mine, elo] = form.querySelectorAll(".star-switch-label");
+  const label = form.querySelector(".star-switch-label");
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const on = !document.body.classList.contains("elo-stars");
     document.body.classList.toggle("elo-stars", on);
     btn.setAttribute("aria-checked", String(on));
-    mine.classList.toggle("on", !on);
-    elo.classList.toggle("on", on);
+    label.textContent = on ? "Elo stars" : "My stars";
     btn.title = on ? "Showing stars from each film\u2019s Elo. Click to show the stars you gave."
                    : "Showing the stars you gave. Click to show stars from each film\u2019s Elo.";
     const body = new FormData(form);

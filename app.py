@@ -434,7 +434,17 @@ def pick_pair(focus=None, avoid=()):
         return None
     pairs, recent, seen = session_state(avoid)
 
-    if focus is None:
+    settled = ()
+    placing = [m for m in movies if m.provisional and m.id not in avoid]
+    if focus is None and placing:
+        # Films still "Placing" (under 7 matches) come first: every match has one
+        # of them until they're all placed, fewest matches first, against films
+        # that are already settled where possible.
+        fewest = min(m.matches for m in placing)
+        focus = random.choice([m for m in placing if m.matches == fewest])
+        recent = recent - {focus.id}
+        settled = [m for m in movies if not m.provisional]
+    elif focus is None:
         # Prefer films not played yet this session, then the least-played.
         pool = ([m for m in movies if m.id not in seen and m.id not in recent]
                 or [m for m in movies if m.id not in recent] or movies)
@@ -444,7 +454,7 @@ def pick_pair(focus=None, avoid=()):
         recent = recent - {focus.id}  # placement keeps the same film on purpose
 
     everyone = [m for m in movies if m.id != focus.id]
-    opponent = choose_opponent(focus, everyone, pairs, recent)
+    opponent = choose_opponent(focus, everyone, pairs, recent, preferred=settled)
     return shuffled(focus, opponent) if opponent else None
 
 
@@ -910,6 +920,8 @@ def match():
         focus=focus, round_no=round_no,
         batch=batch, progress=progress, carry=carry,
         calibration=calibration_rounds(),
+        placing_left=Movie.query.filter(Movie.matches < PLACEMENT_MATCHES).count(),
+        placement_matches=PLACEMENT_MATCHES,
         seconds_per_match=SECONDS_PER_MATCH,
         expected_a=elo.expected_score(pair[0].rating, pair[1].rating),
     )

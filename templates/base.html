@@ -17,6 +17,16 @@
         <a href="{{ url_for('diary') }}" class="{{ 'active' if request.endpoint == 'diary' }}">Diary</a>
         <a href="{{ url_for('lists') }}" class="{{ 'active' if request.endpoint in ('lists', 'year_list', 'watchlist') }}">Lists</a>
         <a href="{{ url_for('import_letterboxd') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('import') }}">Import</a>
+        {# Star switch: the stars you gave, or the stars each film's Elo now earns. #}
+        <form class="star-switch" method="post" action="{{ url_for('toggle_stars') }}" data-star-switch
+              {% if request.args.get('sort') == 'stars' %}data-reload{% endif %}>
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          <button type="submit" role="switch" aria-checked="{{ 'true' if elo_stars else 'false' }}"
+                  title="{{ 'Showing stars from each film’s Elo. Click to show the stars you gave.' if elo_stars else 'Showing the stars you gave. Click to show stars from each film’s Elo.' }}">
+            <span class="star-switch-track"><span class="star-switch-knob"></span></span>
+            <span class="star-switch-label">{{ 'Elo stars' if elo_stars else 'My stars' }}</span>
+          </button>
+        </form>
         <a class="btn small" href="{{ url_for('add') }}">+ Log</a>
       </nav>
     </header>
@@ -30,18 +40,6 @@
     {% endwith %}
     {% block body %}{% endblock %}
   </main>
-
-  {# Corner switch: show the stars you gave, or the stars each film's Elo now earns. #}
-  <form class="star-switch" method="post" action="{{ url_for('toggle_stars') }}" data-star-switch
-        {% if request.args.get('sort') == 'stars' %}data-reload{% endif %}>
-    <input type="hidden" name="next" value="{{ request.full_path }}">
-    <button type="submit" role="switch" aria-checked="{{ 'true' if elo_stars else 'false' }}"
-            title="{{ 'Showing stars from each film’s Elo. Click to show the stars you gave.' if elo_stars else 'Showing the stars you gave. Click to show stars from each film’s Elo.' }}">
-      <span class="star-switch-label{{ '' if elo_stars else ' on' }}">My stars</span>
-      <span class="star-switch-track"><span class="star-switch-knob"></span></span>
-      <span class="star-switch-label{{ ' on' if elo_stars else '' }}">Elo stars</span>
-    </button>
-  </form>
 
   <footer class="footer">
     Film posters from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a>.

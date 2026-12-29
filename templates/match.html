@@ -12,6 +12,8 @@
     <div class="progress"><span style="width: {{ (progress.done / progress.total * 100) if progress.total else 0 }}%"></span></div>
   {% elif focus and round_no %}
     <p class="eyebrow">{{ 'Re-ranking' if carry.was else 'Placing' }} <strong>{{ focus.title }}</strong> · {{ round_no }} of {{ calibration }}</p>
+  {% elif placing_left %}
+    <p class="eyebrow">Placing films first · <strong>{{ placing_left }}</strong> film{{ '' if placing_left == 1 else 's' }} still to place</p>
   {% else %}
     <p class="eyebrow">Head to head</p>
   {% endif %}
@@ -33,6 +35,7 @@
             <input type="hidden" name="{{ name }}" value="{{ value }}">
           {% endfor %}
           <button type="submit" class="contender" data-key="{{ side }}">
+            {% if pick.provisional %}<span class="tag placing-tag" title="Still placing: {{ pick.matches }} of {{ placement_matches }} matches played">Placing · {{ pick.matches }}/{{ placement_matches }}</span>{% endif %}
             <span class="contender-title">{{ pick.title }}</span>
             <span class="contender-year">{{ pick.year or '' }}</span>
             <span class="stars">{{ dual(pick.stars|starstr, pick.current_stars|starstr) }}</span>
