@@ -1524,4 +1524,7 @@ def import_unrated(id):
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    import sys
+    # macOS uses port 5000 for AirPlay Receiver, so default to 5001 there.
+    default_port = 5001 if sys.platform == "darwin" else 5000
+    app.run(debug=True, port=int(os.environ.get("PORT", default_port)))

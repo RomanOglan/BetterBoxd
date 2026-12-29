@@ -38,11 +38,18 @@ shows generated poster tiles instead.
 
 1. Create a free account at themoviedb.org, then go to **Settings → API** and request
    a key (type: Personal).
-2. Copy the **API Read Access Token** (the long one) and save it once, from any
-   PowerShell window:
+2. Copy the **API Read Access Token** (the long one) and save it once.
+
+   Windows (PowerShell):
 
    ```powershell
    setx TMDB_TOKEN "your-read-access-token"
+   ```
+
+   macOS (Terminal):
+
+   ```bash
+   echo 'export TMDB_TOKEN="your-read-access-token"' >> ~/.zshrc
    ```
 
 3. Open a new terminal and start the app. Posters are looked up when you add or
@@ -82,13 +89,31 @@ You can undo the last match, re-rate a movie from scratch, or view the full matc
 
 ## Run it
 
-```bash
+Needs Python 3.9 or newer.
+
+Windows (PowerShell):
+
+```powershell
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python app.py
 ```
 
-Then open http://localhost:5000. Data is stored in `instance/Movie.db` (SQLite).
+Then open http://localhost:5000.
+
+macOS (Terminal):
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python app.py
+```
+
+Then open http://localhost:5001. macOS uses port 5000 for AirPlay Receiver, so the
+app picks 5001 there. Set `PORT` to choose another port on either system.
+
+Data is stored in `instance/Movie.db` (SQLite). It isn't in git, so to keep your
+rankings on another computer, copy that file into the same folder there.
 
 ## Files
 
