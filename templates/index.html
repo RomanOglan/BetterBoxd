@@ -67,8 +67,8 @@
             {% if m.provisional %}<span class="tag" title="Fewer than 5 matches, still settling">Placing</span>{% endif %}
           </div>
           <div class="rank-meta">
-            <span class="stars" title="You rated it {{ m.stars }}">{{ m.stars|starstr }}</span>
-            {% if m.current_stars != m.stars %}now playing like {{ m.current_stars }} · {% endif %}{{ m|record }}
+            <span class="stars">{{ dual(m.stars|starstr, m.current_stars|starstr) }}</span>
+            {% if m.current_stars != m.stars %}{{ dual('now playing like ' ~ m.current_stars, 'you gave it ' ~ m.stars) }} · {% endif %}{{ m|record }}
           </div>
           {% if m.review %}
             <details class="review">

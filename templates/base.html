@@ -6,7 +6,7 @@
   <title>{% block title %}BetterBoxd{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
 </head>
-<body>
+<body class="{{ 'elo-stars' if elo_stars }}">
   <div class="topbar-wrap">
     <header class="topbar">
       <a class="brand" href="{{ url_for('index') }}">BetterBoxd</a>
@@ -30,6 +30,18 @@
     {% endwith %}
     {% block body %}{% endblock %}
   </main>
+
+  {# Corner switch: show the stars you gave, or the stars each film's Elo now earns. #}
+  <form class="star-switch" method="post" action="{{ url_for('toggle_stars') }}" data-star-switch
+        {% if request.args.get('sort') == 'stars' %}data-reload{% endif %}>
+    <input type="hidden" name="next" value="{{ request.full_path }}">
+    <button type="submit" role="switch" aria-checked="{{ 'true' if elo_stars else 'false' }}"
+            title="{{ 'Showing stars from each film’s Elo. Click to show the stars you gave.' if elo_stars else 'Showing the stars you gave. Click to show stars from each film’s Elo.' }}">
+      <span class="star-switch-label{{ '' if elo_stars else ' on' }}">My stars</span>
+      <span class="star-switch-track"><span class="star-switch-knob"></span></span>
+      <span class="star-switch-label{{ ' on' if elo_stars else '' }}">Elo stars</span>
+    </button>
+  </form>
 
   <footer class="footer">
     Film posters from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a>.

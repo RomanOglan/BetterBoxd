@@ -6,7 +6,8 @@
   <div>
     <h1>Films I watched in {{ year }}</h1>
     <p class="muted">{{ films|length }} film{{ '' if films|length == 1 else 's' }}
-      · average {{ '%.1f'|format(avg_stars) }}★ · {{ five_star }} five-star{{ '' if five_star == 1 else 's' }}</p>
+      · average {{ dual('%.1f'|format(summary.mine.avg), '%.1f'|format(summary.elo.avg)) }}★
+      · {{ dual(summary.mine.five ~ ' five-star' ~ ('' if summary.mine.five == 1 else 's'), summary.elo.five ~ ' five-star' ~ ('' if summary.elo.five == 1 else 's')) }}</p>
   </div>
 </section>
 
@@ -30,7 +31,7 @@
         <span class="list-badge" title="Your #{{ in_year[m.id] }} film of {{ year }}">{{ in_year[m.id] }}</span>
       </a>
       <span class="list-grid-title">{{ m.title }}</span>
-      <span class="list-grid-meta"><span class="stars">{{ m.stars|starstr }}</span>
+      <span class="list-grid-meta"><span class="stars">{{ dual(m.stars|starstr, m.current_stars|starstr) }}</span>
         {% if m.review %}<span class="list-review-dot" title="You reviewed this">✎</span>{% endif %}</span>
     </li>
   {% endfor %}

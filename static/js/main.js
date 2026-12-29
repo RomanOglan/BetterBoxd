@@ -327,3 +327,26 @@ if (rankSearch) {
     if (e.key === "/" && !e.target.matches("input, textarea")) { e.preventDefault(); rankSearch.focus(); }
   });
 }
+
+// ---------------------------------------------------------------- star switch
+// Flips between your stars and Elo stars in place (no reload, page stays put)
+// and saves the choice in the background.
+document.querySelectorAll("form[data-star-switch]").forEach((form) => {
+  const btn = form.querySelector('[role="switch"]');
+  const [mine, elo] = form.querySelectorAll(".star-switch-label");
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const on = !document.body.classList.contains("elo-stars");
+    document.body.classList.toggle("elo-stars", on);
+    btn.setAttribute("aria-checked", String(on));
+    mine.classList.toggle("on", !on);
+    elo.classList.toggle("on", on);
+    btn.title = on ? "Showing stars from each film\u2019s Elo. Click to show the stars you gave."
+                   : "Showing the stars you gave. Click to show stars from each film\u2019s Elo.";
+    const body = new FormData(form);
+    body.set("on", on ? "1" : "0");
+    const saved = fetch(form.action, { method: "POST", body, headers: { "X-Requested-With": "fetch" } });
+    // A list sorted by stars has to re-sort, so that one page reloads (scroll is kept).
+    if (form.hasAttribute("data-reload")) saved.finally(() => location.reload());
+  });
+});

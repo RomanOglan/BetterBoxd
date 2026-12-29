@@ -3,7 +3,9 @@ import os
 import random
 from datetime import date, datetime, timedelta, timezone
 
-from flask import Flask, flash, jsonify, redirect, render_template, request, url_for
+from markupsafe import Markup, escape
+from flask import (Flask, flash, has_request_context, jsonify, make_response, redirect,
+                   render_template, request, url_for)
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import func, or_, text
 
@@ -236,6 +238,65 @@ def stars_elo(stars):
 @app.template_filter("poster_url")
 def poster_url(path, size="w342"):
     return posters.image_url(path, size)
+
+
+def elo_mode():
+    """True when the corner switch is set to show stars from each film's Elo."""
+    return has_request_context() and request.cookies.get("stars") == "elo"
+
+
+def shown_stars(movie):
+    """The stars the switch is set to: the ones you gave it, or the half-star
+    band its current Elo falls in (each ½★ is ~294 points). Pages carry both
+    sets so the switch flips instantly; this is only for server-side sorting."""
+    return movie.current_stars if elo_mode() else movie.stars
+
+
+@app.template_global()
+def dual(mine, by_elo):
+    """Both versions of something star-based; CSS shows the one the switch picks."""
+    if mine == by_elo:
+        return mine
+    return Markup(f'<span class="when-mine">{escape(mine)}</span>'
+                  f'<span class="when-elo">{escape(by_elo)}</span>')
+
+
+def star_summary(films):
+    """Chart, average and five-star count, for your stars and for Elo stars."""
+    out = {}
+    for mode, get in (("mine", lambda m: m.stars), ("elo", lambda m: m.current_stars)):
+        counts = {s / 2: 0 for s in range(1, 11)}
+        for m in films:
+            if get(m) in counts:
+                counts[get(m)] += 1
+        peak = max(counts.values(), default=0)
+        out[mode] = {
+            "chart": [{"stars": s, "count": n, "pct": (n / peak * 100) if peak else 0,
+                       "peak": n == peak and n > 0} for s, n in counts.items()],
+            "avg": (sum(get(m) for m in films) / len(films)) if films else None,
+            "five": sum(1 for m in films if get(m) == 5),
+        }
+    return out
+
+
+@app.route("/stars/toggle", methods=["POST"])
+def toggle_stars():
+    """Flip the switch. The page flips itself; this just remembers the choice."""
+    on = request.form.get("on") == "1" if "on" in request.form else not elo_mode()
+    if request.headers.get("X-Requested-With") == "fetch":
+        resp = make_response("", 204)
+    else:
+        resp = make_response(redirect(local_url(request.form.get("next"), url_for("index"))))
+    if on:
+        resp.set_cookie("stars", "elo", max_age=60 * 60 * 24 * 365 * 5, samesite="Lax")
+    else:
+        resp.delete_cookie("stars")
+    return resp
+
+
+@app.context_processor
+def star_mode_context():
+    return {"elo_stars": elo_mode()}
 
 
 @app.context_processor
@@ -1024,7 +1085,7 @@ def longest_streak(days):
 LIST_SORTS = {
     "watched": ("Date watched", lambda m: (m.watched_on, m.title.lower()), True),
     "rank": ("Your ranking", lambda m: m.rating, True),
-    "stars": ("Star rating", lambda m: (m.stars, m.rating), True),
+    "stars": ("Star rating", lambda m: (shown_stars(m), m.rating), True),
     "title": ("Title", lambda m: m.title.lower(), False),
 }
 
@@ -1110,11 +1171,9 @@ def year_list(year):
     in_year = {m.id: i for i, m in enumerate(sorted(films, key=lambda m: -m.rating), start=1)}
     _, key, reverse = LIST_SORTS[sort]
     films.sort(key=key, reverse=reverse)
-    avg = sum(m.stars for m in films) / len(films)
     return render_template(
         "list_year.html", films=films, year=year, sort=sort, in_year=in_year,
-        sorts={k: v[0] for k, v in LIST_SORTS.items()},
-        avg_stars=avg, five_star=sum(1 for m in films if m.stars == 5),
+        sorts={k: v[0] for k, v in LIST_SORTS.items()}, summary=star_summary(films),
     )
 
 
@@ -1210,18 +1269,11 @@ def diary():
         by_month.setdefault(m.watched_on.strftime("%B %Y"), []).append(m)
 
     # How many films got each star rating (½ to 5), for the ratings bar chart.
-    counts = {s / 2: 0 for s in range(1, 11)}
-    for m in in_range:
-        if m.stars in counts:
-            counts[m.stars] += 1
-    peak = max(counts.values(), default=0)
-    star_chart = [{"stars": s, "count": n, "pct": (n / peak * 100) if peak else 0,
-                   "peak": n == peak and n > 0} for s, n in counts.items()]
-    avg_stars = (sum(m.stars for m in in_range) / len(in_range)) if in_range else None
+    summary = star_summary(in_range)
 
     return render_template(
         "diary.html", weeks=weeks, months=months, years=years, year=year, label=label,
-        star_chart=star_chart, avg_stars=avg_stars,
+        summary=summary,
         total=len(in_range), days=len(by_day), streak=longest_streak(by_day),
         busiest=busiest, by_month=by_month, undated=undated,
     )

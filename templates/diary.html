@@ -56,8 +56,10 @@
   <section class="star-chart" aria-labelledby="star-chart-title">
     <h2 class="section-heading" id="star-chart-title">
       <span>Ratings · {{ label }}</span>
-      <span>{{ total }} film{{ '' if total == 1 else 's' }}{% if avg_stars %} · average {{ '%.1f'|format(avg_stars) }}★{% endif %}</span>
+      <span>{{ total }} film{{ '' if total == 1 else 's' }}{% if summary.mine.avg %} · average {{ dual('%.1f'|format(summary.mine.avg), '%.1f'|format(summary.elo.avg)) }}★{% endif %}</span>
     </h2>
+    {% for mode in ('mine', 'elo') %}{% set star_chart = summary[mode].chart %}
+    <div class="when-{{ mode }}">
     <div class="star-bars">
       {% for b in star_chart %}
         {% set text = b.count ~ ' film' ~ ('' if b.count == 1 else 's') ~ ' rated ' ~ half(b.stars) ~ '★' %}
@@ -76,6 +78,8 @@
       <tr><th>Stars</th><th>Films</th></tr>
       {% for b in star_chart %}<tr><td>{{ b.stars }}</td><td>{{ b.count }}</td></tr>{% endfor %}
     </table>
+    </div>
+    {% endfor %}
   </section>
 {% endif %}
 
@@ -94,7 +98,7 @@
         {% set poster_size = 'w92' %}{% include "_poster.html" %}
         <a class="diary-title" href="{{ url_for('edit', id=m.id) }}">{{ m.title }}</a>
         {% if m.year %}<span class="year">{{ m.year }}</span>{% endif %}
-        <span class="stars">{{ m.stars|starstr }}</span>
+        <span class="stars">{{ dual(m.stars|starstr, m.current_stars|starstr) }}</span>
         {% if m.review %}<a class="diary-review" href="{{ url_for('film', id=m.id, back=request.full_path) }}"
            title="{{ m.review|truncate(200) }}">Review</a>{% endif %}
         <span class="muted small">{{ m|rank }}/{{ film_count }}</span>

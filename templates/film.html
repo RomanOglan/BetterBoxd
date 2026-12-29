@@ -19,7 +19,7 @@
     <h1 class="film-title">{{ movie.title }}{% if movie.year %} <span class="year">{{ movie.year }}</span>{% endif %}</h1>
 
     <p class="film-rating">
-      <span class="stars">{{ movie.stars|starstr }}</span>
+      <span class="stars">{{ dual(movie.stars|starstr, movie.current_stars|starstr) }}</span>{% if movie.current_stars != movie.stars %} <span class="muted small when-elo">by Elo · you gave it {{ movie.stars }}</span>{% endif %}
       {% if movie.watched_on %}
         <span class="muted">Watched {{ movie.watched_on.strftime('%d %b %Y') }}</span>
       {% endif %}

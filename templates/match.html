@@ -35,7 +35,7 @@
           <button type="submit" class="contender" data-key="{{ side }}">
             <span class="contender-title">{{ pick.title }}</span>
             <span class="contender-year">{{ pick.year or '' }}</span>
-            <span class="stars">{{ pick.stars|starstr }}</span>
+            <span class="stars">{{ dual(pick.stars|starstr, pick.current_stars|starstr) }}</span>
             <span class="contender-meta">{{ pick.rating|round|int }} · {{ pick|record }}</span>
             <span class="contender-pick">Pick this one</span>
           </button>
