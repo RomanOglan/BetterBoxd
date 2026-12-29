@@ -11,7 +11,7 @@
       · {{ (progress.left * seconds_per_match)|duration }} left</p>
     <div class="progress"><span style="width: {{ (progress.done / progress.total * 100) if progress.total else 0 }}%"></span></div>
   {% elif focus and round_no %}
-    <p class="eyebrow">Placing <strong>{{ focus.title }}</strong> · {{ round_no }} of {{ calibration }}</p>
+    <p class="eyebrow">{{ 'Re-ranking' if carry.was else 'Placing' }} <strong>{{ focus.title }}</strong> · {{ round_no }} of {{ calibration }}</p>
   {% else %}
     <p class="eyebrow">Head to head</p>
   {% endif %}

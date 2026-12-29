@@ -94,7 +94,8 @@
         {% else %}
         <div class="rank-actions">
           <a href="{{ url_for('index', swap=m.id) }}#movie-{{ m.id }}">Swap</a>
-          <a href="{{ url_for('match', focus=m.id) }}">Match</a>
+          <a href="{{ url_for('match', focus=m.id, round=1, was=loop.index) }}"
+             title="Play a round of matches for just this film to fix its spot">Match</a>
           <a href="{{ url_for('edit', id=m.id) }}">Edit</a>
           {% if m.letterboxd_uri %}<a href="{{ m.letterboxd_uri }}" target="_blank" rel="noopener">Letterboxd</a>{% endif %}
           <form method="post" action="{{ url_for('delete', id=m.id) }}"

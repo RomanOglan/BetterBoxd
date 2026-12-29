@@ -739,6 +739,9 @@ def match():
     focus_id = request.values.get("focus", type=int)
     round_no = request.values.get("round", type=int)
     batch_id = request.values.get("batch", type=int)
+    # Set when re-ranking a film you already have (the Match link on Rankings):
+    # its rank when the round started, so the end can say where it moved.
+    was = request.values.get("was", type=int)
     focus = db.session.get(Movie, focus_id) if focus_id else None
     batch = db.session.get(ImportBatch, batch_id) if batch_id else None
     if batch and not batch.target:
@@ -759,9 +762,17 @@ def match():
             if round_no >= calibration_rounds():
                 settle_placement(focus, round_no)
                 place = Movie.query.filter(Movie.rating > focus.rating).count() + 1
-                flash(f"“{focus.title}” placed at {place}/{Movie.query.count()} ({focus.rating:.0f}).", "info")
-                return redirect(url_for("index"))
-            return redirect(url_for("match", focus=focus.id, round=round_no + 1))
+                total = Movie.query.count()
+                if not was:
+                    flash(f"“{focus.title}” placed at {place}/{total} ({focus.rating:.0f}).", "info")
+                elif place == was:
+                    flash(f"“{focus.title}” stays at {place}/{total} ({focus.rating:.0f}).", "info")
+                else:
+                    flash(f"“{focus.title}” moved from {was}/{total} to {place}/{total} "
+                          f"({focus.rating:.0f}).", "info")
+                return redirect(url_for("index") + f"#movie-{focus.id}")
+            extra = {"was": was} if was else {}
+            return redirect(url_for("match", focus=focus.id, round=round_no + 1, **extra))
         return redirect(url_for("match"))
 
     # The pair you just skipped isn't shown again straight away.
@@ -789,6 +800,8 @@ def match():
             pair = pinned or pick_pair(focus, avoid)
         if focus and round_no:
             carry = {"focus": focus.id, "round": round_no}
+            if was:
+                carry["was"] = was
 
     if pair is None:
         flash("You need at least two movies to play a match.", "error")
@@ -862,6 +875,8 @@ def undo():
             carry["batch"] = batch_id
         elif focus_id and round_no and round_no > 1 and focus_id in pair_ids:
             carry.update(focus=focus_id, round=round_no - 1)
+            if request.form.get("was", type=int):
+                carry["was"] = request.form.get("was", type=int)
         random.shuffle(pair_ids)  # don't always put the old winner on the left
         return redirect(url_for("match", pair=f"{pair_ids[0]},{pair_ids[1]}", **carry))
     return redirect(request.referrer or url_for("index"))
