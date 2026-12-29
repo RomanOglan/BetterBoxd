@@ -40,19 +40,26 @@
 
 {% if swap_from %}
   <div class="swap-bar">
-    <span>Swapping <strong>{{ swap_from.title }}</strong> (#{{ swap_from|rank }}, {{ swap_from.rating|round|int }}).
+    <span>Swapping <strong>{{ swap_from.title }}</strong> ({{ swap_from|rank }}/{{ film_count }}, {{ swap_from.rating|round|int }}).
       Pick the film it should trade places with.</span>
     <a class="btn ghost small" href="{{ url_for('index') }}#movie-{{ swap_from.id }}">Cancel</a>
   </div>
 {% endif %}
 
 {% if movies %}
+  <div class="rank-search">
+    <input type="search" id="rank-search" placeholder="Search your rankings…" autocomplete="off"
+           aria-label="Search your rankings">
+    <span class="rank-search-count muted small" aria-live="polite"></span>
+  </div>
+  <p class="rank-search-empty muted" hidden>No films in your rankings match that.</p>
   {% set poster_size = 'w154' %}
   <ol class="rankings{{ ' swapping' if swap_from }}">
     {% for m in movies %}
       {% set movie = m %}
-      <li class="rank-row{{ ' swap-source' if swap_from and swap_from.id == m.id }}" id="movie-{{ m.id }}">
-        <span class="rank">{{ loop.index }}</span>
+      <li class="rank-row{{ ' swap-source' if swap_from and swap_from.id == m.id }}" id="movie-{{ m.id }}"
+          data-search="{{ m.title|lower }} {{ m.year or '' }}">
+        <span class="rank">{{ loop.index }}<small>/{{ movies|length }}</small></span>
         {% include "_poster.html" %}
         <div class="rank-main">
           <div class="rank-title">
@@ -77,7 +84,7 @@
             <span class="swap-label">Selected</span>
           {% else %}
             <form method="post" action="{{ url_for('swap') }}"
-                  data-confirm="Swap “{{ swap_from.title }}” (#{{ swap_from|rank }}, {{ swap_from.rating|round|int }}) and “{{ m.title }}” (#{{ loop.index }}, {{ m.rating|round|int }})?&#10;&#10;They trade scores and places. Stars and match records stay with each film. Swap them again to undo.">
+                  data-confirm="Swap “{{ swap_from.title }}” ({{ swap_from|rank }}/{{ film_count }}, {{ swap_from.rating|round|int }}) and “{{ m.title }}” ({{ loop.index }}/{{ film_count }}, {{ m.rating|round|int }})?&#10;&#10;They trade scores and places. Stars and match records stay with each film. Swap them again to undo.">
               <input type="hidden" name="a" value="{{ swap_from.id }}">
               <input type="hidden" name="b" value="{{ m.id }}">
               <button type="submit" class="btn small swap-btn">Swap with this</button>

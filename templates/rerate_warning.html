@@ -12,7 +12,7 @@
     <div class="poster-edit-thumb">{% include "_poster.html" %}</div>
     <dl>
       <dt>Now</dt>
-      <dd><span class="stars">{{ movie.stars|starstr }}</span> {{ movie.stars }} · #{{ rank }} · {{ movie.rating|round|int }}
+      <dd><span class="stars">{{ movie.stars|starstr }}</span> {{ movie.stars }} · {{ rank }}/{{ film_count }} · {{ movie.rating|round|int }}
         · {{ movie|record }} from {{ movie.matches }} match{{ '' if movie.matches == 1 else 'es' }}</dd>
       <dt>After</dt>
       <dd><span class="stars">{{ new_stars|starstr }}</span> {{ new_stars }} · starts at {{ new_stars|stars_elo }}

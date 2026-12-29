@@ -36,7 +36,7 @@
     {% endif %}
 
     <dl class="film-stats">
-      <div><dt>Rank</dt><dd>#{{ rank }}</dd></div>
+      <div><dt>Rank</dt><dd>{{ rank }}<small>/{{ film_count }}</small></dd></div>
       <div><dt>Score</dt><dd>{{ movie.rating|round|int }}</dd></div>
       <div><dt>Record</dt><dd>{{ movie|record }}</dd></div>
       <div><dt>Matches</dt><dd>{{ movie.matches }}</dd></div>

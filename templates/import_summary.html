@@ -17,7 +17,7 @@
         <li><span class="title">{{ p.title }}{% if p.year %} <span class="year">{{ p.year }}</span>{% endif %}</span>
           <span class="stars">{{ p.movie.stars|starstr }}</span> <span class="muted">→</span>
           <span class="stars">{{ p.stars|starstr }}</span>
-          <span class="muted small">(#{{ p.movie|rank }}, {{ p.movie.matches }} matches)</span></li>
+          <span class="muted small">({{ p.movie|rank }}/{{ film_count }}, {{ p.movie.matches }} matches)</span></li>
       {% endfor %}
     </ul>
     <form method="post" action="{{ url_for('import_changed', id=batch.id) }}" class="row"

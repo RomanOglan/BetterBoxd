@@ -295,3 +295,33 @@ document.querySelectorAll(".film-search[data-search-url]").forEach((box) => {
   input.addEventListener("blur", () => setTimeout(() => show(false), 120));
   input.addEventListener("focus", () => { if (results.length && input.value !== picked) show(true); });
 });
+
+// ---------------------------------------------------------------- rankings search
+// Filters the list as you type. Every word must match the title or year, in any
+// order; ranks keep their real numbers. "/" jumps to the box, Esc clears it.
+const rankSearch = document.getElementById("rank-search");
+if (rankSearch) {
+  const rows = [...document.querySelectorAll(".rank-row[data-search]")];
+  const count = document.querySelector(".rank-search-count");
+  const empty = document.querySelector(".rank-search-empty");
+  const fold = (t) => t.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const haystacks = rows.map((r) => fold(r.dataset.search));
+  const filter = () => {
+    const words = fold(rankSearch.value).split(/\s+/).filter(Boolean);
+    let shown = 0;
+    rows.forEach((row, i) => {
+      const hit = words.every((w) => haystacks[i].includes(w));
+      row.hidden = !hit;
+      if (hit) shown++;
+    });
+    count.textContent = words.length ? `${shown} of ${rows.length}` : "";
+    empty.hidden = shown > 0;
+  };
+  rankSearch.addEventListener("input", filter);
+  rankSearch.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { rankSearch.value = ""; filter(); }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && !e.target.matches("input, textarea")) { e.preventDefault(); rankSearch.focus(); }
+  });
+}

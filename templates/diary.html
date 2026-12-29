@@ -50,6 +50,36 @@
   {% endif %}
 </div>
 
+{% if total %}
+  {% macro half(s) -%}
+    {%- set whole = s|int -%}{{ (whole if whole else '') ~ ('½' if s != whole else '') }}
+  {%- endmacro %}
+  <section class="star-chart" aria-labelledby="star-chart-title">
+    <h2 class="section-heading" id="star-chart-title">
+      <span>Ratings · {{ label }}</span>
+      <span>{{ total }} film{{ '' if total == 1 else 's' }}{% if avg_stars %} · average {{ '%.1f'|format(avg_stars) }}★{% endif %}</span>
+    </h2>
+    <div class="star-bars">
+      {% for b in star_chart %}
+        {% set text = b.count ~ ' film' ~ ('' if b.count == 1 else 's') ~ ' rated ' ~ half(b.stars) ~ '★' %}
+        <div class="star-col{{ ' peak' if b.peak }}{{ ' zero' if not b.count }}" tabindex="0" aria-label="{{ text }}">
+          <span class="star-tip" role="tooltip">{{ text }}</span>
+          <span class="star-track">
+            {% if b.peak %}<span class="star-peak-label">{{ b.count }}</span>{% endif %}
+            <span class="star-bar" style="height: {{ b.pct }}%"></span>
+          </span>
+          <span class="star-label">{{ half(b.stars) }}<span class="star-glyph">★</span></span>
+        </div>
+      {% endfor %}
+    </div>
+    <table class="sr-only">
+      <caption>Films by star rating, {{ label }}</caption>
+      <tr><th>Stars</th><th>Films</th></tr>
+      {% for b in star_chart %}<tr><td>{{ b.stars }}</td><td>{{ b.count }}</td></tr>{% endfor %}
+    </table>
+  </section>
+{% endif %}
+
 {% if undated %}
   <p class="last-match">{{ undated }} film{{ '' if undated == 1 else 's' }} without a watch date.
     Re-import your Letterboxd export to fill them in, or set one on a film's Edit page.</p>
@@ -68,7 +98,7 @@
         <span class="stars">{{ m.stars|starstr }}</span>
         {% if m.review %}<a class="diary-review" href="{{ url_for('film', id=m.id, back=request.full_path) }}"
            title="{{ m.review|truncate(200) }}">Review</a>{% endif %}
-        <span class="muted small">#{{ m|rank }}</span>
+        <span class="muted small">{{ m|rank }}/{{ film_count }}</span>
       </li>
     {% endfor %}
   </ol>

@@ -222,7 +222,8 @@ def poster_url(path, size="w342"):
 
 @app.context_processor
 def poster_context():
-    return {"tmdb_enabled": posters.enabled(), "today": date.today().isoformat()}
+    return {"tmdb_enabled": posters.enabled(), "today": date.today().isoformat(),
+            "film_count": Movie.query.count()}  # ranks show as "12/126"
 
 
 def fetch_posters(movies):
@@ -758,7 +759,7 @@ def match():
             if round_no >= calibration_rounds():
                 settle_placement(focus, round_no)
                 place = Movie.query.filter(Movie.rating > focus.rating).count() + 1
-                flash(f"“{focus.title}” placed at #{place} ({focus.rating:.0f}).", "info")
+                flash(f"“{focus.title}” placed at {place}/{Movie.query.count()} ({focus.rating:.0f}).", "info")
                 return redirect(url_for("index"))
             return redirect(url_for("match", focus=focus.id, round=round_no + 1))
         return redirect(url_for("match"))
@@ -918,7 +919,8 @@ def swap():
     rank_a, rank_b = rank_of(a), rank_of(b)
     a.rating, b.rating = b.rating, a.rating
     db.session.commit()
-    flash(f"Swapped “{a.title}” (#{rank_a} → #{rank_b}) and “{b.title}” (#{rank_b} → #{rank_a}). "
+    total = Movie.query.count()
+    flash(f"Swapped “{a.title}” ({rank_a} → {rank_b}/{total}) and “{b.title}” ({rank_b} → {rank_a}/{total}). "
           "Swap them again to undo.", "info")
     return redirect(url_for("index") + f"#movie-{a.id}")
 
@@ -1005,8 +1007,19 @@ def diary():
     for m in sorted(in_range, key=lambda m: (m.watched_on, m.title), reverse=True):
         by_month.setdefault(m.watched_on.strftime("%B %Y"), []).append(m)
 
+    # How many films got each star rating (½ to 5), for the ratings bar chart.
+    counts = {s / 2: 0 for s in range(1, 11)}
+    for m in in_range:
+        if m.stars in counts:
+            counts[m.stars] += 1
+    peak = max(counts.values(), default=0)
+    star_chart = [{"stars": s, "count": n, "pct": (n / peak * 100) if peak else 0,
+                   "peak": n == peak and n > 0} for s, n in counts.items()]
+    avg_stars = (sum(m.stars for m in in_range) / len(in_range)) if in_range else None
+
     return render_template(
         "diary.html", weeks=weeks, months=months, years=years, year=year, label=label,
+        star_chart=star_chart, avg_stars=avg_stars,
         total=len(in_range), days=len(by_day), streak=longest_streak(by_day),
         busiest=busiest, by_month=by_month, undated=undated,
     )
