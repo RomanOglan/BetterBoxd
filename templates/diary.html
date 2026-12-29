@@ -7,7 +7,6 @@
     <p class="muted">{{ total }} film{{ '' if total == 1 else 's' }} watched in {{ label }}</p>
   </div>
   <nav class="year-tabs">
-    <a href="{{ url_for('diary') }}" class="{{ 'active' if not year }}">Last year</a>
     {% for y in years %}
       <a href="{{ url_for('diary', year=y) }}" class="{{ 'active' if year == y }}">{{ y }}</a>
     {% endfor %}

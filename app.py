@@ -970,14 +970,13 @@ def diary():
     dated = Movie.query.filter(Movie.watched_on.isnot(None)).all()
     undated = Movie.query.filter(Movie.watched_on.is_(None)).count()
     years = sorted({m.watched_on.year for m in dated}, reverse=True)
-    year = request.args.get("year", type=int)
     today = date.today()
-    if year:
-        start, end = date(year, 1, 1), min(date(year, 12, 31), today)
-        label = str(year)
-    else:
-        end, label = today, "the last year"
-        start = end - timedelta(days=364)
+    # Always one calendar year; with no year chosen, the newest year you watched in.
+    year = request.args.get("year", type=int)
+    if not year or not 1888 <= year <= today.year:
+        year = years[0] if years else today.year
+    start, end = date(year, 1, 1), min(date(year, 12, 31), today)
+    label = str(year)
 
     by_day = {}
     for m in dated:
