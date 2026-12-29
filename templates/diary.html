@@ -80,8 +80,8 @@
 {% endif %}
 
 {% if undated %}
-  <p class="last-match">{{ undated }} film{{ '' if undated == 1 else 's' }} without a watch date.
-    Re-import your Letterboxd export to fill them in, or set one on a film's Edit page.</p>
+  <p class="last-match">{{ undated }} film{{ ' has' if undated == 1 else 's have' }} no watch date, so
+    {{ 'it isn’t' if undated == 1 else 'they aren’t' }} in the Diary. You can add one on a film's Edit page.</p>
 {% endif %}
 
 {% for month, films in by_month.items() %}

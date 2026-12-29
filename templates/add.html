@@ -23,7 +23,8 @@
            value="{{ year or '' }}" placeholder="1972" maxlength="4" class="short">
 
     <label for="watched_on">Watched on</label>
-    {% set date_value = watched_on or today %}{% set allow_clear = False %}
+    {# Today when the page first opens; kept as-is (even blank) after a form error. #}
+    {% set date_value = today if watched_on is not defined or watched_on is none else watched_on %}{% set allow_clear = True %}
     {% include "_date_input.html" %}
 
     <span class="label">Your rating</span>

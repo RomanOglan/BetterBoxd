@@ -147,7 +147,8 @@ def by_id(tmdb_id):
     data = _get(f"/movie/{int(tmdb_id)}")
     if not data or not data.get("poster_path"):
         return None
-    return {"tmdb_id": data["id"], "poster_path": data["poster_path"]}
+    return {"tmdb_id": data["id"], "poster_path": data["poster_path"],
+            "title": data.get("title"), "year": _year(data)}
 
 
 def parse_tmdb_ref(text):

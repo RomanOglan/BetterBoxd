@@ -495,6 +495,8 @@ input[type="date"].short-date {
   display: flex; gap: 16px; margin-top: 10px; padding-top: 10px;
   border-top: 1px solid var(--line); font-size: 13px;
 }
+.datepick-foot [data-clear] { margin-left: auto; }
+.datepick-text.is-blank { color: var(--text-soft); font-style: italic; }
 
 /* ---------------------------------------------------------------- reviews */
 textarea {
@@ -690,3 +692,80 @@ textarea:focus { outline: none; background: #fff; color: #111; }
   opacity: 0; pointer-events: none; transition: opacity .08s; z-index: 5;
 }
 .star-col:hover .star-tip, .star-col:focus-visible .star-tip { opacity: 1; }
+
+/* ---------------------------------------------------------------- lists */
+.list-controls {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 18px 0 20px; padding-bottom: 12px; border-bottom: 1px solid var(--line);
+}
+.list-sort { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.list-sort a { font-size: 12px; color: var(--text-soft); text-decoration: none; }
+.list-sort a:hover, .list-sort a.active { color: var(--bright); }
+.list-sort a.active { box-shadow: inset 0 -1px 0 var(--green); }
+
+/* Lists overview: one card per list, with a fan of its top posters */
+.list-cards {
+  list-style: none; margin: 8px 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 28px 24px;
+}
+.list-card > a { display: block; text-decoration: none; }
+.cover-stack {
+  display: flex; height: 150px; padding: 6px; overflow: hidden;
+  background: var(--bg-raised); border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line);
+}
+.list-card > a:hover .cover-stack, .list-card > a:focus-visible .cover-stack { box-shadow: inset 0 0 0 2px var(--green); }
+.cover {
+  position: relative; flex: none; width: 92px; height: 138px; margin-right: -46px; border-radius: 3px;
+  overflow: hidden; background: #2c3440;
+  box-shadow: 2px 0 8px rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(221, 238, 255, .15);
+}
+.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover.empty { background: repeating-linear-gradient(135deg, #232b34 0 6px, #26303a 6px 12px); }
+.list-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.list-card-name {
+  font-family: var(--serif); font-weight: 700; font-size: 16px; color: var(--bright); text-decoration: none;
+}
+.list-card-name:hover { color: var(--blue); }
+.list-card-count { font-size: 12px; color: var(--text-soft); }
+.list-card-delete {
+  background: none; border: 0; padding: 0 4px; color: var(--text-soft); font-size: 20px; line-height: 1;
+  cursor: pointer; opacity: 0; transition: opacity .1s;
+}
+.list-card:hover .list-card-delete, .list-card-delete:focus-visible { opacity: 1; }
+.list-card-delete:hover { color: var(--red); }
+@media (hover: none) { .list-card-delete { opacity: 1; } }
+.hidden-lists-toggle { margin: 32px 0 8px; }
+.hidden-lists { list-style: none; margin: 0; padding: 0; max-width: 520px; }
+.hidden-lists li {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--heading);
+}
+
+/* Poster grid (year lists and the watchlist) */
+.list-grid {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 18px 14px;
+}
+.list-grid li { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.list-grid-poster { position: relative; display: block; }
+.list-grid-poster .poster { width: 100%; transition: box-shadow .1s; }
+.list-grid-poster .poster-title { font-size: 13px; }
+a.list-grid-poster:hover .poster { box-shadow: inset 0 0 0 2px var(--green); }
+.list-grid-title { font-size: 12px; color: var(--heading); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-grid-meta { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.list-review-dot { color: var(--text-soft); font-size: 11px; }
+.list-badge {
+  position: absolute; top: 6px; left: 6px; min-width: 22px; padding: 2px 6px; border-radius: 3px;
+  background: rgba(20, 24, 28, .88); color: var(--bright); font-size: 11px; font-weight: 700; text-align: center;
+}
+
+/* Watchlist */
+.watchlist-add { max-width: 460px; margin: 6px 0 22px; }
+.watch-actions {
+  position: absolute; inset: auto 0 0 0; display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  background: linear-gradient(transparent, rgba(20, 24, 28, .95) 40%); opacity: 0; transition: opacity .12s;
+}
+.watch-actions .btn { width: 100%; text-align: center; }
+.watch-actions form { margin: 0; }
+.watch-poster:hover .watch-actions, .watch-poster:focus-within .watch-actions { opacity: 1; }
+@media (hover: none) { .watch-actions { opacity: 1; } }

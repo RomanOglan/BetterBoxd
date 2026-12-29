@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Watchlist · BetterBoxd{% endblock %}
+{% block body %}
+<p class="film-back"><a class="link" href="{{ url_for('lists') }}">← Lists</a></p>
+<section class="hero">
+  <div>
+    <h1>Watchlist</h1>
+    <p class="muted">{{ items|length }} film{{ '' if items|length == 1 else 's' }}</p>
+  </div>
+</section>
+
+{% if hidden %}
+  <form method="post" action="{{ url_for('list_restore', key='watchlist') }}" class="last-match">
+    Your watchlist is deleted from Lists, but its films are kept ·
+    <button class="linkish" type="submit">Bring it back</button>
+  </form>
+{% endif %}
+
+{% if tmdb_enabled %}
+  <form method="post" action="{{ url_for('watchlist_add') }}" class="watchlist-add">
+    <div class="film-search" data-search-url="{{ url_for('search_films') }}" data-autosubmit="1">
+      <input name="title" type="text" placeholder="Add a film to your watchlist…" maxlength="200"
+             autocomplete="off" role="combobox" aria-expanded="false" aria-controls="film-results"
+             aria-autocomplete="list" aria-label="Search for a film to add">
+      <input type="hidden" name="tmdb_id" value="">
+      <input type="hidden" name="year" value="">
+      <ul class="film-results" id="film-results" role="listbox" hidden></ul>
+    </div>
+  </form>
+{% else %}
+  <p class="last-match">Adding films needs film search: set <code>TMDB_TOKEN</code> (see the README) and restart the app.</p>
+{% endif %}
+
+{% if items %}
+  {% set poster_size = 'w185' %}
+  <ul class="list-grid">
+    {% for w in items %}
+      {% set movie = w %}
+      <li>
+        <div class="list-grid-poster watch-poster">
+          {% include "_poster.html" %}
+          <div class="watch-actions">
+            <a class="btn small" href="{{ url_for('add', title=w.title, year=w.year, tmdb_id=w.tmdb_id) }}">Log it</a>
+            <form method="post" action="{{ url_for('watchlist_remove', id=w.id) }}">
+              <button class="btn ghost small" type="submit">Remove</button>
+            </form>
+          </div>
+        </div>
+        <span class="list-grid-title" title="{{ w.title }}">{{ w.title }}</span>
+        <span class="list-grid-meta muted small">{{ w.year or '' }}
+          {% if (w.title|lower, w.year) in ranked %}<span class="tag">Seen</span>{% endif %}</span>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <div class="empty center">
+    <p>Your watchlist is empty.</p>
+    <p class="muted small">Search above to add films you want to see. When you log one, it comes off the list.</p>
+  </div>
+{% endif %}
+{% endblock %}

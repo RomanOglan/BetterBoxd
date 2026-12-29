@@ -107,6 +107,24 @@ class ImportBatch(db.Model):
                               cascade="all, delete-orphan")
 
 
+class WatchlistFilm(db.Model):
+    """A film you want to see. It isn't ranked; logging it takes it off the list."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(200), nullable=False)
+    year = db.Column(db.Integer, nullable=True)
+    tmdb_id = db.Column(db.Integer, nullable=True)
+    poster_path = db.Column(db.String(100), nullable=True)
+    added = db.Column(db.DateTime, default=utcnow)
+
+
+class HiddenList(db.Model):
+    """A list you deleted from Lists. Deleting only hides it: films in your
+    diary and rankings are never touched, and a hidden watchlist keeps its films."""
+
+    key = db.Column(db.String(20), primary_key=True)  # "watchlist" or a year like "2026"
+
+
 class PendingFilm(db.Model):
     """A film from an import that needs a decision.
 
@@ -690,18 +708,21 @@ def add():
         title = request.form.get("title", "").strip()
         year = parse_year(request.form.get("year"))
         stars = parse_stars(request.form.get("stars"))
-        watched_on = parse_date(request.form.get("watched_on")) or date.today()
+        # The date can be left blank ("No date"); a form without the field means today.
+        watched_on = (parse_date(request.form.get("watched_on"))
+                      if "watched_on" in request.form else date.today())
+        date_value = watched_on.isoformat() if watched_on else ""
         review = parse_review(request.form.get("review"))
         tmdb_id = request.form.get("tmdb_id", type=int)
 
         if not title:
             flash("Give the movie a title.", "error")
             return render_template("add.html", title=title, year=year, tmdb_id=tmdb_id,
-                                   watched_on=watched_on.isoformat(), review=review), 400
+                                   watched_on=date_value, review=review), 400
         if stars is None:
             flash("Pick a star rating (half stars are fine).", "error")
             return render_template("add.html", title=title, year=year, tmdb_id=tmdb_id,
-                                   watched_on=watched_on.isoformat(), review=review), 400
+                                   watched_on=date_value, review=review), 400
         exists = find_existing(title, year)
         if exists:
             # Never a second copy: offer to overwrite the existing rating instead.
@@ -723,6 +744,8 @@ def add():
         db.session.add(movie)
         db.session.commit()
         fetch_posters([movie])
+        if clear_from_watchlist([movie]):
+            flash(f"Took “{title}” off your watchlist.", "info")
 
         if Movie.query.count() < 2:
             flash(f"Added “{title}” at {movie.rating:.0f}. Add another movie to start matches.", "info")
@@ -731,7 +754,10 @@ def add():
         flash(f"Added “{title}” at {movie.rating:.0f}. Now a few matches to place it.", "info")
         return redirect(url_for("match", focus=movie.id, round=1))
 
-    return render_template("add.html", title="", year=None)
+    # "Log" from the watchlist arrives with the film already picked.
+    return render_template("add.html", title=request.args.get("title", ""),
+                           year=parse_year(request.args.get("year")),
+                           tmdb_id=request.args.get("tmdb_id", type=int))
 
 
 @app.route("/match", methods=["GET", "POST"])
@@ -995,6 +1021,153 @@ def longest_streak(days):
     return best
 
 
+LIST_SORTS = {
+    "watched": ("Date watched", lambda m: (m.watched_on, m.title.lower()), True),
+    "rank": ("Your ranking", lambda m: m.rating, True),
+    "stars": ("Star rating", lambda m: (m.stars, m.rating), True),
+    "title": ("Title", lambda m: m.title.lower(), False),
+}
+
+
+def clear_from_watchlist(movies):
+    """Films you've now logged come off your watchlist. Returns their titles."""
+    gone = []
+    items = WatchlistFilm.query.all()
+    for movie in movies:
+        for item in items:
+            same_tmdb = item.tmdb_id and movie.tmdb_id and item.tmdb_id == movie.tmdb_id
+            same_film = (item.title.strip().lower() == movie.title.strip().lower()
+                         and (item.year is None or movie.year is None or item.year == movie.year))
+            if (same_tmdb or same_film) and item not in gone:
+                gone.append(item)
+    for item in gone:
+        db.session.delete(item)
+    if gone:
+        db.session.commit()
+    return [item.title for item in gone]
+
+
+def list_cards():
+    """Every list for the Lists page: (visible, hidden), each a list of dicts."""
+    hidden = {h.key for h in HiddenList.query.all()}
+    watch = WatchlistFilm.query.order_by(WatchlistFilm.added.desc()).all()
+    cards = [{"key": "watchlist", "name": "Watchlist", "url": url_for("watchlist"),
+              "count": len(watch), "covers": [w.poster_path for w in watch[:5]]}]
+    by_year = {}
+    for m in (Movie.query.filter(Movie.watched_on.isnot(None))
+              .order_by(Movie.rating.desc()).all()):
+        by_year.setdefault(m.watched_on.year, []).append(m)
+    for year in sorted(by_year, reverse=True):
+        films = by_year[year]
+        cards.append({"key": str(year), "name": f"Films I watched in {year}",
+                      "url": url_for("year_list", year=year), "count": len(films),
+                      "covers": [m.poster_path for m in films[:5]]})
+    return ([c for c in cards if c["key"] not in hidden],
+            [c for c in cards if c["key"] in hidden])
+
+
+@app.route("/lists")
+def lists():
+    """All your lists: the watchlist and one list per year you logged films."""
+    if request.args.get("year", type=int):  # old link to a year list
+        return redirect(url_for("year_list", year=request.args.get("year", type=int)))
+    visible, hidden = list_cards()
+    return render_template("lists.html", cards=visible, hidden=hidden,
+                           show_hidden=bool(request.args.get("hidden")))
+
+
+@app.route("/lists/<key>/delete", methods=["POST"])
+def list_delete(key):
+    """Delete (hide) a list. Never removes a film from your diary or rankings."""
+    if key == "watchlist" or key.isdigit():
+        if not db.session.get(HiddenList, key):
+            db.session.add(HiddenList(key=key))
+            db.session.commit()
+        name = "Watchlist" if key == "watchlist" else f"Films I watched in {key}"
+        flash(f"Deleted “{name}”. Your diary and rankings are unchanged; "
+              "bring it back any time from Hidden lists.", "info")
+    return redirect(url_for("lists"))
+
+
+@app.route("/lists/<key>/restore", methods=["POST"])
+def list_restore(key):
+    hidden = db.session.get(HiddenList, key)
+    if hidden:
+        db.session.delete(hidden)
+        db.session.commit()
+    return redirect(url_for("lists"))
+
+
+@app.route("/lists/<int:year>")
+def year_list(year):
+    """Every film you watched in a year, as a poster grid with its rank that year."""
+    films = [m for m in Movie.query.filter(Movie.watched_on.isnot(None)).all()
+             if m.watched_on.year == year]
+    if not films:
+        flash(f"You haven't logged any films watched in {year}.", "error")
+        return redirect(url_for("lists"))
+    sort = request.args.get("sort") if request.args.get("sort") in LIST_SORTS else "watched"
+    in_year = {m.id: i for i, m in enumerate(sorted(films, key=lambda m: -m.rating), start=1)}
+    _, key, reverse = LIST_SORTS[sort]
+    films.sort(key=key, reverse=reverse)
+    avg = sum(m.stars for m in films) / len(films)
+    return render_template(
+        "list_year.html", films=films, year=year, sort=sort, in_year=in_year,
+        sorts={k: v[0] for k, v in LIST_SORTS.items()},
+        avg_stars=avg, five_star=sum(1 for m in films if m.stars == 5),
+    )
+
+
+@app.route("/lists/watchlist")
+def watchlist():
+    items = WatchlistFilm.query.order_by(WatchlistFilm.added.desc()).all()
+    ranked = {(m.title.strip().lower(), m.year) for m in Movie.query.all()}
+    return render_template("watchlist.html", items=items,
+                           hidden=bool(db.session.get(HiddenList, "watchlist")), ranked=ranked)
+
+
+@app.route("/lists/watchlist/add", methods=["POST"])
+def watchlist_add():
+    tmdb_id = request.form.get("tmdb_id", type=int)
+    title = request.form.get("title", "").strip()
+    year = parse_year(request.form.get("year"))
+    poster_path = None
+    if tmdb_id and posters.enabled():
+        try:
+            hit = posters.by_id(tmdb_id)
+        except posters.LookupError_:
+            hit = None
+        if hit:
+            title = hit.get("title") or title
+            year = hit.get("year") or year
+            poster_path = hit["poster_path"]
+    if not title:
+        flash("Search for a film to add it to your watchlist.", "error")
+        return redirect(url_for("watchlist"))
+    dupe = next((w for w in WatchlistFilm.query.all()
+                 if (tmdb_id and w.tmdb_id == tmdb_id)
+                 or (w.title.lower() == title.lower() and (w.year == year or not year or not w.year))),
+                None)
+    if dupe:
+        flash(f"“{title}” is already on your watchlist.", "info")
+        return redirect(url_for("watchlist"))
+    db.session.add(WatchlistFilm(title=title, year=year, tmdb_id=tmdb_id, poster_path=poster_path))
+    db.session.commit()
+    seen = find_existing(title, year)
+    note = " You've already ranked it, so this is a rewatch." if seen else ""
+    flash(f"Added “{title}” to your watchlist.{note}", "info")
+    return redirect(url_for("watchlist"))
+
+
+@app.route("/lists/watchlist/<int:id>/remove", methods=["POST"])
+def watchlist_remove(id):
+    item = db.get_or_404(WatchlistFilm, id)
+    db.session.delete(item)
+    db.session.commit()
+    flash(f"Removed “{item.title}” from your watchlist.", "info")
+    return redirect(url_for("watchlist"))
+
+
 @app.route("/diary")
 def diary():
     dated = Movie.query.filter(Movie.watched_on.isnot(None)).all()
@@ -1147,6 +1320,7 @@ def import_letterboxd():
                                    reviewed_on=parse_date(film.get("reviewed_on"))))
     db.session.commit()
     fetch_posters(batch.movies)
+    clear_from_watchlist(batch.movies)
 
     plural = "" if reviews_added == 1 else "s"
     if not batch.movies and not batch.pending:
@@ -1275,6 +1449,7 @@ def import_unrated(id):
         db.session.commit()
         if request.form.get("action") not in ("skip", "skip_all"):
             fetch_posters([rated])
+            clear_from_watchlist([rated])
         return redirect(url_for("import_unrated", id=id))
 
     unrated = PendingFilm.query.filter_by(batch_id=batch.id, movie_id=None).order_by(PendingFilm.id)

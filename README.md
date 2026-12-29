@@ -61,6 +61,13 @@ Reviews show under each film on the rankings page. Click a poster on the match s
 open the film's page (stars, watch date, full review and when you wrote it), then go back
 to the same match.
 
+## Lists
+
+**Lists** shows your Watchlist plus a "Films I watched in YYYY" list for every year you
+logged a film, as a poster grid with each film's rank that year. Add films you want to see
+to the Watchlist with search; logging one takes it off. Deleting a list only hides it (bring
+it back from Hidden lists) and never removes a film from your diary or rankings.
+
 ## One ranking per film
 
 Every film appears once. If Letterboxd has a film more than once (for example a

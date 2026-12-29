@@ -1,6 +1,6 @@
 {# Date picker: a button showing the date with a calendar icon that opens a month
    calendar. The value goes in a hidden input named watched_on (YYYY-MM-DD).
-   Set date_value before including; set allow_clear for an optional date. #}
+   Set date_value before including; set allow_clear to offer "No date" (blank). #}
 <div class="datepick" data-max="{{ today }}">
   <input type="hidden" name="watched_on" value="{{ date_value or '' }}">
   <button type="button" class="datepick-field" id="watched_on" aria-haspopup="dialog" aria-expanded="false">
@@ -14,7 +14,7 @@
       <rect x="4" y="11" width="2" height="2" fill="currentColor"/>
       <rect x="7" y="11" width="2" height="2" fill="currentColor"/>
     </svg>
-    <span class="datepick-text">{{ date_value or 'No date' }}</span>
+    <span class="datepick-text{{ '' if date_value else ' is-blank' }}">{{ date_value or 'No date' }}</span>
   </button>
   <div class="datepick-pop" role="dialog" aria-label="Choose the date you watched it" hidden>
     <div class="datepick-head">
@@ -27,7 +27,7 @@
     <div class="datepick-foot">
       <button type="button" class="linkish" data-ago="0">Today</button>
       <button type="button" class="linkish" data-ago="1">Yesterday</button>
-      {% if allow_clear %}<button type="button" class="linkish" data-clear>Clear</button>{% endif %}
+      {% if allow_clear %}<button type="button" class="linkish" data-clear>No date</button>{% endif %}
     </div>
   </div>
 </div>

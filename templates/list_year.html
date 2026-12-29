@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Films I watched in {{ year }} · BetterBoxd{% endblock %}
+{% block body %}
+<p class="film-back"><a class="link" href="{{ url_for('lists') }}">← Lists</a></p>
+<section class="hero">
+  <div>
+    <h1>Films I watched in {{ year }}</h1>
+    <p class="muted">{{ films|length }} film{{ '' if films|length == 1 else 's' }}
+      · average {{ '%.1f'|format(avg_stars) }}★ · {{ five_star }} five-star{{ '' if five_star == 1 else 's' }}</p>
+  </div>
+</section>
+
+<div class="list-controls">
+  <div class="list-sort">
+    <span class="muted small">Sort by</span>
+    {% for key, name in sorts.items() %}
+      <a href="{{ url_for('year_list', year=year, sort=key) }}" class="{{ 'active' if sort == key }}">{{ name }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+{% set poster_size = 'w185' %}
+<ul class="list-grid">
+  {% for m in films %}
+    {% set movie = m %}
+    <li>
+      <a class="list-grid-poster" href="{{ url_for('film', id=m.id, back=request.full_path) }}"
+         title="{{ m.title }}{% if m.year %} ({{ m.year }}){% endif %} · watched {{ m.watched_on.strftime('%b %d') }}">
+        {% include "_poster.html" %}
+        <span class="list-badge" title="Your #{{ in_year[m.id] }} film of {{ year }}">{{ in_year[m.id] }}</span>
+      </a>
+      <span class="list-grid-title">{{ m.title }}</span>
+      <span class="list-grid-meta"><span class="stars">{{ m.stars|starstr }}</span>
+        {% if m.review %}<span class="list-review-dot" title="You reviewed this">✎</span>{% endif %}</span>
+    </li>
+  {% endfor %}
+</ul>
+{% endblock %}

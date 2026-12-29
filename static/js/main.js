@@ -112,6 +112,7 @@ document.querySelectorAll(".datepick").forEach((box) => {
   let view = new Date((selected || max).getFullYear(), (selected || max).getMonth(), 1);
 
   const showText = () => {
+    text.classList.toggle("is-blank", !selected);
     if (!selected) { text.textContent = "No date"; return; }
     let label = selected.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
     if (sameDay(selected, max)) label = `Today · ${label}`;
@@ -260,6 +261,7 @@ document.querySelectorAll(".film-search[data-search-url]").forEach((box) => {
     tmdb.value = film.tmdb_id;
     if (year) year.value = film.year || "";
     show(false);
+    if (box.dataset.autosubmit) { box.closest("form").submit(); return; } // watchlist: add it now
     const next = document.querySelector(".datepick-field") || year;
     if (next) next.focus();
   };

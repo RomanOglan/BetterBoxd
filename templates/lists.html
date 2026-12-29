@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Lists · BetterBoxd{% endblock %}
+{% macro cover(paths) -%}
+  <div class="cover-stack">
+    {% for i in range(5) %}
+      {% set path = paths[i] if i < paths|length else None %}
+      <span class="cover{{ '' if path else ' empty' }}" style="z-index: {{ 5 - i }}">
+        {% if path %}<img src="{{ path|poster_url('w185') }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}
+      </span>
+    {% endfor %}
+  </div>
+{%- endmacro %}
+{% block body %}
+<section class="hero">
+  <div>
+    <h1>Lists</h1>
+    <p class="muted">{{ cards|length }} list{{ '' if cards|length == 1 else 's' }}</p>
+  </div>
+</section>
+
+{% if cards %}
+  <ul class="list-cards">
+    {% for c in cards %}
+      <li class="list-card">
+        <a href="{{ c.url }}">{{ cover(c.covers) }}</a>
+        <div class="list-card-meta">
+          <a class="list-card-name" href="{{ c.url }}">{{ c.name }}</a>
+          <form method="post" action="{{ url_for('list_delete', key=c.key) }}"
+                data-confirm="Delete “{{ c.name }}”?&#10;&#10;{{ 'Your watchlist is hidden with its films kept.' if c.key == 'watchlist' else 'No films are removed from your diary or rankings; this only hides the list.' }} You can bring it back from Hidden lists.">
+            <button class="list-card-delete" type="submit" title="Delete list" aria-label="Delete {{ c.name }}">×</button>
+          </form>
+        </div>
+        <span class="list-card-count">{{ c.count }} film{{ '' if c.count == 1 else 's' }}</span>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="muted">No lists to show.</p>
+{% endif %}
+
+{% if hidden %}
+  <p class="hidden-lists-toggle">
+    <a class="link small" href="{{ url_for('lists') if show_hidden else url_for('lists', hidden=1) }}">
+      {{ 'Hide' if show_hidden else 'Show' }} hidden lists ({{ hidden|length }})</a>
+  </p>
+  {% if show_hidden %}
+    <ul class="hidden-lists">
+      {% for c in hidden %}
+        <li>
+          <span>{{ c.name }} <span class="muted small">{{ c.count }} film{{ '' if c.count == 1 else 's' }}</span></span>
+          <form method="post" action="{{ url_for('list_restore', key=c.key) }}">
+            <button class="btn ghost small" type="submit">Bring back</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endif %}
+{% endblock %}
