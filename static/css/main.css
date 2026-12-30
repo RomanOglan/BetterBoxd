@@ -525,6 +525,8 @@ textarea:focus { outline: none; background: #fff; color: #111; }
   color: var(--text-soft); text-decoration: none;
 }
 .diary-review:hover { color: var(--blue); }
+.diary-match { margin-left: 4px; }
+.row .push-right { margin-left: auto; }
 
 /* ---------------------------------------------------------------- match: info, posters, outcomes */
 .contender-poster { position: relative; display: block; text-decoration: none; }

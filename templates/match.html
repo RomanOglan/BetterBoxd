@@ -47,7 +47,7 @@
         <form method="post" action="{{ url_for('delete', id=pick.id) }}" class="forget-form"
               data-confirm="Delete “{{ pick.title }}” completely?&#10;&#10;Use this if you don't remember watching it. It's removed from your rankings along with all its matches, and this can't be undone. To have it back you'll need to re-rank it (log it again with a star rating).">
           <input type="hidden" name="next"
-                 value="{{ url_for('index') if focus and pick.id == focus.id else url_for('match', **carry) }}">
+                 value="{{ (carry.back or url_for('index')) if focus and pick.id == focus.id else url_for('match', **carry) }}">
           <button type="submit" class="linkish forget">I don't remember this movie</button>
         </form>
       </div>

@@ -46,6 +46,8 @@
     <div class="row">
       <button class="btn" type="submit">Save</button>
       <a class="btn ghost" href="{{ url_for('index') }}">Cancel</a>
+      <a class="btn ghost push-right" href="{{ url_for('match', focus=movie.id, round=1, was=rank, back=url_for('edit', id=movie.id)) }}"
+         title="Play a round of matches for just this film to fix its spot">Match</a>
     </div>
   </form>
 

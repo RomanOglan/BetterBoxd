@@ -93,7 +93,7 @@
   <ol class="diary-list">
     {% for m in films %}
       {% set movie = m %}
-      <li>
+      <li id="diary-{{ m.id }}">
         <span class="diary-day">{{ m.watched_on.day }}</span>
         {% set poster_size = 'w92' %}{% include "_poster.html" %}
         <a class="diary-title" href="{{ url_for('edit', id=m.id) }}">{{ m.title }}</a>
@@ -101,7 +101,10 @@
         <span class="stars">{{ dual(m.stars|starstr, m.current_stars|starstr) }}</span>
         {% if m.review %}<a class="diary-review" href="{{ url_for('film', id=m.id, back=request.full_path) }}"
            title="{{ m.review|truncate(200) }}">Review</a>{% endif %}
-        <span class="muted small">{{ m|rank }}/{{ film_count }}</span>
+        {% set film_rank = m|rank %}
+        <span class="muted small">{{ film_rank }}/{{ film_count }}</span>
+        <a class="diary-review diary-match" href="{{ url_for('match', focus=m.id, round=1, was=film_rank, back=request.full_path ~ '#diary-' ~ m.id) }}"
+           title="Play a round of matches for just this film to fix its spot">Match</a>
       </li>
     {% endfor %}
   </ol>

@@ -839,6 +839,8 @@ def match():
     # Set when re-ranking a film you already have (the Match link on Rankings):
     # its rank when the round started, so the end can say where it moved.
     was = request.values.get("was", type=int)
+    # Where to go when the round ends (the Diary or Edit page it started from).
+    back = local_url(request.values.get("back"), "")
     focus = db.session.get(Movie, focus_id) if focus_id else None
     batch = db.session.get(ImportBatch, batch_id) if batch_id else None
     if batch and not batch.target:
@@ -867,8 +869,10 @@ def match():
                 else:
                     flash(f"“{focus.title}” moved from {was}/{total} to {place}/{total} "
                           f"({focus.rating:.0f}).", "info")
-                return redirect(url_for("index") + f"#movie-{focus.id}")
+                return redirect(back or url_for("index") + f"#movie-{focus.id}")
             extra = {"was": was} if was else {}
+            if back:
+                extra["back"] = back
             return redirect(url_for("match", focus=focus.id, round=round_no + 1, **extra))
         return redirect(url_for("match"))
 
@@ -899,6 +903,8 @@ def match():
             carry = {"focus": focus.id, "round": round_no}
             if was:
                 carry["was"] = was
+            if back:
+                carry["back"] = back
 
     if pair is None:
         flash("You need at least two movies to play a match.", "error")
@@ -976,6 +982,8 @@ def undo():
             carry.update(focus=focus_id, round=round_no - 1)
             if request.form.get("was", type=int):
                 carry["was"] = request.form.get("was", type=int)
+            if local_url(request.form.get("back"), ""):
+                carry["back"] = request.form.get("back")
         random.shuffle(pair_ids)  # don't always put the old winner on the left
         return redirect(url_for("match", pair=f"{pair_ids[0]},{pair_ids[1]}", **carry))
     return redirect(request.referrer or url_for("index"))
