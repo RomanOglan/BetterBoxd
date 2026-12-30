@@ -21,7 +21,7 @@ Rank every movie you've seen with a chess-style Elo system.
 Already rate films on Letterboxd? Bring them all in at once:
 
 1. On letterboxd.com go to **Settings → Data → Export your data** and download the `.zip`.
-2. In the app open **Import** and upload the `.zip` (or `ratings.csv`, plus
+2. In the app click **+ Log**, then **Import**, and upload the `.zip` (or `ratings.csv`, plus
    `watched.csv` to include films you logged without rating).
 3. Every rated film is added at the score its stars give it. Films already in your
    list are skipped, so importing again later is safe.

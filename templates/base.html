@@ -16,7 +16,6 @@
         <a href="{{ url_for('history') }}" class="{{ 'active' if request.endpoint == 'history' }}">History</a>
         <a href="{{ url_for('diary') }}" class="{{ 'active' if request.endpoint == 'diary' }}">Diary</a>
         <a href="{{ url_for('lists') }}" class="{{ 'active' if request.endpoint in ('lists', 'year_list', 'watchlist') }}">Lists</a>
-        <a href="{{ url_for('import_letterboxd') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('import') }}">Import</a>
         {# Star switch: the stars you gave, or the stars each film's Elo now earns. #}
         <form class="star-switch" method="post" action="{{ url_for('toggle_stars') }}" data-star-switch
               {% if request.args.get('sort') == 'stars' %}data-reload{% endif %}>

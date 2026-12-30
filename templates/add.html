@@ -2,10 +2,12 @@
 {% block title %}Log a film · BetterBoxd{% endblock %}
 {% block body %}
 <section class="card narrow">
-  <h1>Log a film</h1>
+  <div class="title-row">
+    <h1>Log a film</h1>
+    <a class="btn ghost small" href="{{ url_for('import_letterboxd') }}" title="Import your films from Letterboxd">Import</a>
+  </div>
   <p class="muted">Give it a quick star rating. That sets its starting score
-    (0.5★ = 100, 5★ = 2750); then a few head-to-head matches find its exact spot.
-    Got a Letterboxd account? <a class="link" href="{{ url_for('import_letterboxd') }}">Import everything at once</a>.</p>
+    (0.5★ = 100, 5★ = 2750); then a few head-to-head matches find its exact spot.</p>
 
   <form method="post" class="stack">
     <label for="title">Title</label>

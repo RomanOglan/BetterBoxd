@@ -1438,7 +1438,7 @@ def import_rerank(id):
 @app.route("/import/<int:id>/pause")
 def import_pause(id):
     db.get_or_404(ImportBatch, id)
-    flash("Progress saved. Pick up where you left off any time from Import.", "info")
+    flash("Progress saved. Pick up where you left off any time from + Log → Import.", "info")
     return redirect(url_for("index"))
 
 
