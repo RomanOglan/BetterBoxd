@@ -44,7 +44,7 @@
             {# Letterboxd opens a film straight from its TMDB id; search by title otherwise. #}
             <a class="btn lb-btn" target="_blank" rel="noopener"
                href="{{ 'https://letterboxd.com/tmdb/%d/'|format(w.tmdb_id) if w.tmdb_id else 'https://letterboxd.com/search/films/' ~ (w.title|urlencode) ~ '/' }}"
-               title="Open “{{ w.title }}” on Letterboxd (new tab)">Letterboxd ↗</a>
+               title="Open “{{ w.title }}” on Letterboxd (new tab)"><img class="lb-logo" src="{{ url_for('static', filename='img/letterboxd.svg') }}" alt="">Letterboxd</a>
             <form method="post" action="{{ url_for('watchlist_remove', id=w.id) }}">
               <button class="btn ghost" type="submit">Remove</button>
             </form>

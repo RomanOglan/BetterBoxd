@@ -46,7 +46,7 @@
       {% if back %}<a class="btn" href="{{ back }}">{{ 'Back to the match' if back_to_match else 'Back' }}</a>{% endif %}
       <a class="btn ghost" href="{{ url_for('edit', id=movie.id) }}">Edit</a>
       {% if movie.letterboxd_uri %}
-        <a class="btn ghost" href="{{ movie.letterboxd_uri }}" target="_blank" rel="noopener">Letterboxd</a>
+        <a class="btn ghost" href="{{ movie.letterboxd_uri }}" target="_blank" rel="noopener"><img class="lb-logo" src="{{ url_for('static', filename='img/letterboxd.svg') }}" alt="">Letterboxd</a>
       {% endif %}
     </p>
   </div>

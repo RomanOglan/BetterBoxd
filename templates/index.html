@@ -10,7 +10,7 @@
       <a class="btn" href="{{ url_for('match') }}">Play matches</a>
     {% endif %}
     <a class="btn ghost" href="{{ url_for('add') }}">Log a film</a>
-    <a class="btn ghost" href="{{ url_for('import_letterboxd') }}">Import from Letterboxd</a>
+    <a class="btn ghost" href="{{ url_for('import_letterboxd') }}"><img class="lb-logo" src="{{ url_for('static', filename='img/letterboxd.svg') }}" alt="">Import from Letterboxd</a>
   </div>
 </section>
 
@@ -97,7 +97,7 @@
           <a href="{{ url_for('match', focus=m.id, round=1, was=loop.index) }}"
              title="Play a round of matches for just this film to fix its spot">Match</a>
           <a href="{{ url_for('edit', id=m.id) }}">Edit</a>
-          {% if m.letterboxd_uri %}<a href="{{ m.letterboxd_uri }}" target="_blank" rel="noopener">Letterboxd</a>{% endif %}
+          {% if m.letterboxd_uri %}<a href="{{ m.letterboxd_uri }}" target="_blank" rel="noopener"><img class="lb-logo" src="{{ url_for('static', filename='img/letterboxd.svg') }}" alt="">Letterboxd</a>{% endif %}
           <form method="post" action="{{ url_for('delete', id=m.id) }}"
                 onsubmit="return confirm('Delete “{{ m.title|e }}” and its match history?');">
             <button type="submit" class="linkish danger">Delete</button>
@@ -112,7 +112,7 @@
   <div class="empty center">
     <p>No films logged yet.</p>
     <div class="row center">
-      <a class="btn" href="{{ url_for('import_letterboxd') }}">Import from Letterboxd</a>
+      <a class="btn" href="{{ url_for('import_letterboxd') }}"><img class="lb-logo" src="{{ url_for('static', filename='img/letterboxd.svg') }}" alt="">Import from Letterboxd</a>
       <a class="btn ghost" href="{{ url_for('add') }}">Log a film by hand</a>
     </div>
   </div>
