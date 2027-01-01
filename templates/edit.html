@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Edit {{ movie.title }} · BetterBoxd{% endblock %}
 {% block body %}
-<section class="card narrow">
+<div class="edit-page">
+<a class="edit-poster poster-link" href="{{ letterboxd_url(movie) }}" target="_blank" rel="noopener"
+   title="Open “{{ movie.title }}” on Letterboxd (new tab)">{% set poster_size = 'w500' %}{% include "_poster.html" %}</a>
+<section class="edit-form">
   <p class="eyebrow-left">Edit film</p>
   <h1 class="edit-title"><a href="{{ letterboxd_url(movie) }}" target="_blank" rel="noopener"
       title="Open “{{ movie.title }}” on Letterboxd (new tab)">{{ movie.title }}</a>{% if movie.year %} <span class="year">{{ movie.year }}</span>{% endif %}</h1>
@@ -18,20 +21,14 @@
     <textarea id="review" name="review" rows="7" maxlength="20000"
               placeholder="No review yet. What did you think?">{{ movie.review or '' }}</textarea>
 
-    <span class="label">Poster</span>
-    <div class="poster-edit">
-      <a class="poster-edit-thumb poster-link" href="{{ letterboxd_url(movie) }}" target="_blank" rel="noopener"
-         title="Open “{{ movie.title }}” on Letterboxd (new tab)">{% set poster_size = 'w154' %}{% include "_poster.html" %}</a>
-      <div class="stack">
-        <input name="tmdb" type="text" placeholder="Wrong poster? Paste a themoviedb.org/movie/… link">
-        {% if movie.poster_path %}
-          <label class="check"><input type="checkbox" name="remove_poster" value="1"> Remove poster</label>
-        {% endif %}
-        {% if movie.tmdb_id %}
-          <a class="link small" href="https://www.themoviedb.org/movie/{{ movie.tmdb_id }}" target="_blank" rel="noopener">View on TMDB</a>
-        {% endif %}
-      </div>
-    </div>
+    <label for="tmdb">Poster</label>
+    <input id="tmdb" name="tmdb" type="text" placeholder="Wrong poster? Paste a themoviedb.org/movie/… link">
+    {% if movie.poster_path %}
+      <label class="check"><input type="checkbox" name="remove_poster" value="1"> Remove poster</label>
+    {% endif %}
+    {% if movie.tmdb_id %}
+      <a class="link small" href="https://www.themoviedb.org/movie/{{ movie.tmdb_id }}" target="_blank" rel="noopener">View on TMDB</a>
+    {% endif %}
 
     <label class="check">
       <input type="checkbox" name="rerate" value="1" data-toggle="#rerate-box">
@@ -57,4 +54,5 @@
   <p class="muted small">Currently {{ movie.rating|round|int }} · started at {{ movie.starting_rating }}
     ({{ movie.stars }}★) · {{ movie|record }}</p>
 </section>
+</div>
 {% endblock %}
