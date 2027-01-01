@@ -4,12 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}BetterBoxd{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+  <link rel="icon" type="image/png" sizes="64x64" href="{{ url_for('static', filename='img/favicon.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
 </head>
 <body class="{{ 'elo-stars' if elo_stars }}">
   <div class="topbar-wrap">
     <header class="topbar">
       <a class="brand" href="{{ url_for('index') }}">BetterBoxd</a>
+      {% if account %}
       <nav>
         <a href="{{ url_for('index') }}" class="{{ 'active' if request.endpoint == 'index' }}">Rankings</a>
         <a href="{{ url_for('match') }}" class="{{ 'active' if request.endpoint == 'match' }}">Matches</a>
@@ -27,7 +30,12 @@
           </button>
         </form>
         <a class="btn small" href="{{ url_for('add') }}">+ Log</a>
+        <form class="account" method="post" action="{{ url_for('logout') }}">
+          <span class="account-name">{{ account.name }}</span>
+          <button class="linkish" type="submit">Log out</button>
+        </form>
       </nav>
+      {% endif %}
     </header>
   </div>
 

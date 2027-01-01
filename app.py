@@ -1,22 +1,80 @@
 import math
 import os
 import random
+import secrets
+import threading
+import time
+import urllib.parse
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
+import click
 from markupsafe import Markup, escape
-from flask import (Flask, flash, has_request_context, jsonify, make_response, redirect,
-                   render_template, request, url_for)
+from flask import (Flask, flash, g, has_request_context, jsonify, make_response, redirect,
+                   render_template, request, session, url_for)
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import func, or_, text
+from flask_sqlalchemy.session import Session
+from sqlalchemy import create_engine, func, or_, text
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import IntegrityError
+from werkzeug.security import check_password_hash, generate_password_hash
 
 import elo
 import letterboxd
 import posters
 
-db = SQLAlchemy()
+
+class LibrarySession(Session):
+    """Sends every query to the signed-in account's own library file.
+
+    Accounts live in accounts.db; everything else (films, matches, lists) is in
+    one file per account, so one account's queries can't reach another's films.
+    """
+
+    def get_bind(self, mapper=None, clause=None, bind=None, **kwargs):
+        if bind is None and (mapper is None or mapper.class_ is not Account):
+            library = g.get("library")
+            if library is None:
+                raise RuntimeError("No account is signed in, so there is no library to read.")
+            return library
+        return super().get_bind(mapper=mapper, clause=clause, bind=bind, **kwargs)
+
+
+db = SQLAlchemy(session_options={"class_": LibrarySession})
 app = Flask(__name__)
-app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get("MOVIE_RANKER_DB", "sqlite:///Movie.db")
-app.config["SECRET_KEY"] = "dev-movie-ranker"  # only used for flash messages
+# The library from before accounts existed. Accounts, other libraries and the
+# secret key are kept in the same folder as it.
+ORIGINAL_LIBRARY = Path(app.instance_path) / (
+    make_url(os.environ.get("MOVIE_RANKER_DB", "sqlite:///Movie.db")).database)
+DATA_DIR = ORIGINAL_LIBRARY.parent
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def secret_key():
+    """The key that signs login cookies: random, made once, kept out of git."""
+    path = DATA_DIR / "secret_key"
+    if not path.exists():
+        # Write it fully under another name first, so a second server process
+        # starting at the same moment never reads half a key.
+        draft = DATA_DIR / f"secret_key.{secrets.token_hex(4)}"
+        with open(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+            f.write(secrets.token_hex(32))
+        try:
+            os.link(draft, path)  # fails if the other process got there first
+        except OSError:
+            if not path.exists():  # a disk without hard links
+                os.replace(draft, path)
+        draft.unlink(missing_ok=True)
+    return path.read_text().strip()
+
+
+app.config["SQLALCHEMY_BINDS"] = {
+    "accounts": URL.create("sqlite", database=str(DATA_DIR / "accounts.db"))}
+app.config["SECRET_KEY"] = secret_key()
+# Its own name, so other apps on the same home server don't overwrite it.
+app.config["SESSION_COOKIE_NAME"] = "betterboxd_session"
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"  # other sites can't submit forms as you
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=90)
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024  # Letterboxd exports are small
 db.init_app(app)
 
@@ -33,10 +91,37 @@ SESSION_GAP = timedelta(minutes=30)
 # Most picks are close in rating; this share reaches for a much higher or
 # lower rated film instead, so big misrankings get caught too.
 EXPLORE_CHANCE = 0.15
+# Films from before accounts existed belong to this account.
+OWNER_NAME = os.environ.get("OWNER_NAME", "Roman")
+# Set SIGNUPS=off to stop new accounts being created.
+SIGNUPS_OPEN = os.environ.get("SIGNUPS", "on").lower() not in ("off", "0", "false", "no")
+MIN_PASSWORD = 8
+# Wrong passwords allowed per account and device before a pause.
+MAX_LOGIN_FAILS = 8
+LOGIN_PAUSE = 5 * 60  # seconds
 
 
 def utcnow():
     return datetime.now(timezone.utc)
+
+
+class Account(db.Model):
+    """Someone who can log in. Their films are in their own library file."""
+
+    __bind_key__ = "accounts"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(40), nullable=False)
+    name_key = db.Column(db.String(80), nullable=False, unique=True)  # any-case login
+    password_hash = db.Column(db.String(255), nullable=False)
+    # Stored in the login cookie; changing it logs the account out everywhere.
+    session_key = db.Column(db.String(64), nullable=False)
+    library = db.Column(db.String(100), nullable=False, unique=True)  # file in DATA_DIR
+    created = db.Column(db.DateTime, default=utcnow)
+
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+        self.session_key = secrets.token_hex(16)
 
 
 class Movie(db.Model):
@@ -205,9 +290,153 @@ def migrate():
         db.session.rollback()
 
 
+_libraries = {}
+_libraries_lock = threading.Lock()
+
+
+def open_library(filename):
+    """The database for one account's library, created or upgraded on first use."""
+    with _libraries_lock:
+        if filename not in _libraries:
+            engine = create_engine(URL.create("sqlite", database=str(DATA_DIR / filename)))
+            db.metadata.create_all(engine)
+            with app.app_context():
+                g.library = engine
+                migrate()
+            _libraries[filename] = engine
+        return _libraries[filename]
+
+
 with app.app_context():
-    db.create_all()
-    migrate()
+    db.create_all(bind_key="accounts")
+
+
+# ---------------------------------------------------------------- accounts
+
+_login_fails = {}  # (name, address) -> [failures, time of the last one]
+
+
+def unclaimed_library():
+    """True when there are films from before accounts and nobody has an account yet."""
+    return ORIGINAL_LIBRARY.exists() and Account.query.count() == 0
+
+
+def sign_in(account):
+    session.clear()
+    session.permanent = True
+    session["account"] = account.id
+    session["key"] = account.session_key
+
+
+@app.before_request
+def require_login():
+    """Every page needs an account except logging in, signing up and static files."""
+    g.account = None
+    if request.endpoint == "static":
+        return None
+    account = db.session.get(Account, session["account"]) if "account" in session else None
+    if account and secrets.compare_digest(session.get("key", ""), account.session_key):
+        g.account = account
+        g.library = open_library(account.library)
+        return None
+    if request.endpoint in ("login", "signup"):
+        return None
+    after = request.full_path.rstrip("?") if request.method == "GET" else None
+    return redirect(url_for("login", next=after if after != "/" else None))
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    after = local_url(request.values.get("next"), url_for("index"))
+    if g.account:
+        return redirect(after)
+    if Account.query.count() == 0:
+        return redirect(url_for("signup"))
+    if request.method == "GET":
+        return render_template("login.html", next=after, signups=SIGNUPS_OPEN)
+
+    name = request.form.get("name", "").strip()
+    attempt = (name.casefold()[:80], request.remote_addr)
+    now = time.monotonic()
+    for old in [k for k, (_, at) in list(_login_fails.items()) if now - at > LOGIN_PAUSE]:
+        _login_fails.pop(old, None)
+    fails = _login_fails.get(attempt, (0, now))[0]
+    if fails >= MAX_LOGIN_FAILS:
+        flash("Too many wrong passwords. Wait 5 minutes and try again.", "error")
+        return render_template("login.html", next=after, name=name, signups=SIGNUPS_OPEN), 429
+    account = Account.query.filter_by(name_key=name.casefold()).first()
+    if not account or not check_password_hash(account.password_hash,
+                                              request.form.get("password", "")):
+        _login_fails[attempt] = (fails + 1, now)
+        flash("That username and password don't match.", "error")
+        return render_template("login.html", next=after, name=name, signups=SIGNUPS_OPEN), 401
+    _login_fails.pop(attempt, None)
+    sign_in(account)
+    return redirect(after)
+
+
+@app.route("/signup", methods=["GET", "POST"])
+def signup():
+    """Create an account. The very first one takes over the films that were
+    here before accounts existed, and is always named OWNER_NAME."""
+    if g.account:
+        return redirect(url_for("index"))
+    first = Account.query.count() == 0
+    owner = OWNER_NAME if unclaimed_library() else None
+    if not first and not SIGNUPS_OPEN:
+        flash("New accounts are turned off on this server.", "error")
+        return redirect(url_for("login"))
+    if request.method == "GET":
+        return render_template("signup.html", owner=owner, first=first, min_password=MIN_PASSWORD)
+
+    name = owner or request.form.get("name", "").strip()
+    password = request.form.get("password", "")
+    error = None
+    if not name or len(name) > 40:
+        error = "Pick a username of up to 40 characters."
+    elif len(password) < MIN_PASSWORD:
+        error = f"Use a password of at least {MIN_PASSWORD} characters."
+    elif password != request.form.get("confirm", ""):
+        error = "The two passwords don't match."
+    elif Account.query.filter_by(name_key=name.casefold()).first():
+        error = "That username is taken."
+    if not error:
+        account = Account(name=name, name_key=name.casefold(), library=(
+            ORIGINAL_LIBRARY.name if owner else f"library-{secrets.token_hex(8)}.db"))
+        account.set_password(password)
+        db.session.add(account)
+        try:
+            db.session.commit()
+        except IntegrityError:  # someone else signed up at the same moment
+            db.session.rollback()
+            error = "Someone else just signed up with that. Try again."
+    if error:
+        flash(error, "error")
+        return render_template("signup.html", owner=owner, first=first, name=name,
+                               min_password=MIN_PASSWORD), 400
+    sign_in(account)
+    return redirect(url_for("index"))
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+@app.cli.command("reset-password")
+@click.argument("name")
+@click.password_option()
+def reset_password(name, password):
+    """Set a new password for NAME and log it out on every device."""
+    account = Account.query.filter_by(name_key=name.strip().casefold()).first()
+    if not account:
+        raise click.ClickException(f"There is no account named {name}.")
+    if len(password) < MIN_PASSWORD:
+        raise click.ClickException(f"Use at least {MIN_PASSWORD} characters.")
+    account.set_password(password)
+    db.session.commit()
+    click.echo(f"Password changed for {account.name}.")
 
 
 @app.template_filter("starstr")
@@ -301,8 +530,10 @@ def star_mode_context():
 
 @app.context_processor
 def poster_context():
+    account = g.get("account")
     return {"tmdb_enabled": posters.enabled(), "today": date.today().isoformat(),
-            "film_count": Movie.query.count()}  # ranks show as "12/126"
+            "account": account,
+            "film_count": Movie.query.count() if account else 0}  # ranks show as "12/126"
 
 
 def fetch_posters(movies):
@@ -717,6 +948,9 @@ def set_review(movie, raw):
 def local_url(url, fallback):
     """Only follow links back into this app."""
     url = url or ""
+    # Browsers read "/\\site.com" as "//site.com" and ignore tabs and newlines.
+    if "\\" in url or any(ord(ch) < 32 for ch in url):
+        return fallback
     return url if url.startswith("/") and not url.startswith("//") else fallback
 
 
@@ -724,6 +958,16 @@ def parse_review(raw):
     """Form text -> stored review (None when blank)."""
     text = (raw or "").replace("\r\n", "\n").strip()
     return text[:20000] or None
+
+
+@app.template_global()
+def letterboxd_url(movie):
+    """The film's Letterboxd page: the imported link, else by TMDB id, else a title search."""
+    if movie.letterboxd_uri:
+        return movie.letterboxd_uri
+    if movie.tmdb_id:
+        return f"https://letterboxd.com/tmdb/{movie.tmdb_id}/"
+    return "https://letterboxd.com/search/films/" + urllib.parse.quote(movie.title) + "/"
 
 
 @app.template_filter("rank")
@@ -1535,4 +1779,6 @@ if __name__ == "__main__":
     import sys
     # macOS uses port 5000 for AirPlay Receiver, so default to 5001 there.
     default_port = 5001 if sys.platform == "darwin" else 5000
-    app.run(debug=True, port=int(os.environ.get("PORT", default_port)))
+    # Debug mode lets a browser run code on this computer, which would bypass the
+    # login, so it's only on when you ask for it: FLASK_DEBUG=1.
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1", port=int(os.environ.get("PORT", default_port)))

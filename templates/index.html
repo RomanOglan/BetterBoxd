@@ -60,7 +60,7 @@
       <li class="rank-row{{ ' swap-source' if swap_from and swap_from.id == m.id }}" id="movie-{{ m.id }}"
           data-search="{{ m.title|lower }} {{ m.year or '' }}">
         <span class="rank">{{ loop.index }}<small>/{{ movies|length }}</small></span>
-        {% include "_poster.html" %}
+        <a class="poster-link" href="{{ url_for('edit', id=m.id) }}" title="Edit “{{ m.title }}”">{% include "_poster.html" %}</a>
         <div class="rank-main">
           <div class="rank-title">
             <a href="{{ url_for('edit', id=m.id) }}">{{ m.title }}</a>{% if m.year %} <span class="year">{{ m.year }}</span>{% endif %}
@@ -97,7 +97,6 @@
           <a href="{{ url_for('match', focus=m.id, round=1, was=loop.index) }}"
              title="Play a round of matches for just this film to fix its spot">Match</a>
           <a href="{{ url_for('edit', id=m.id) }}">Edit</a>
-          {% if m.letterboxd_uri %}<a href="{{ m.letterboxd_uri }}" target="_blank" rel="noopener"><img class="lb-logo" src="{{ url_for('static', filename='img/letterboxd.svg') }}" alt="">Letterboxd</a>{% endif %}
           <form method="post" action="{{ url_for('delete', id=m.id) }}"
                 onsubmit="return confirm('Delete “{{ m.title|e }}” and its match history?');">
             <button type="submit" class="linkish danger">Delete</button>

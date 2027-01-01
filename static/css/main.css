@@ -69,7 +69,12 @@ h1 {
   max-width: 950px; margin: 0 auto;
   padding: 18px 16px;
 }
-.topbar-wrap { background: var(--header); border-bottom: 1px solid #0b0d10; box-shadow: 0 1px 0 #20262d; }
+.topbar-wrap {
+  position: sticky; top: 0; z-index: 40;  /* stays on screen while you scroll */
+  background: var(--header); border-bottom: 1px solid #0b0d10; box-shadow: 0 1px 0 #20262d;
+}
+/* --header-h is set by main.js; jumping to a film (#movie-12) stops below the bar. */
+html { scroll-padding-top: calc(var(--header-h, 0px) + 12px); }
 .brand {
   font-family: var(--serif);
   font-weight: 700; font-size: 22px; letter-spacing: -.01em;
@@ -116,13 +121,13 @@ main { max-width: 950px; margin: 0 auto; padding: 24px 16px 64px; }
 .linkish:hover { color: var(--blue); }
 .linkish.danger:hover { color: var(--red); }
 
-input[type="text"] {
+input[type="text"], input[type="password"] {
   background: #2c3440; color: var(--heading);
   border: 0; border-radius: 3px;
   box-shadow: inset 0 -1px 0 #456;
   padding: 9px 10px; font: 15px var(--sans);
 }
-input[type="text"]:focus { outline: none; background: #fff; color: #111; }
+input[type="text"]:focus, input[type="password"]:focus { outline: none; background: #fff; color: #111; }
 input::placeholder { color: var(--text-soft); }
 label, .label {
   color: var(--text);
@@ -211,6 +216,9 @@ label, .label {
   color: var(--text-soft); opacity: 0; transition: opacity .1s;
 }
 .rank-row:hover .rank-actions, .rank-actions:focus-within { opacity: 1; }
+/* Buttons don't inherit text case, so Delete matches the links beside it. */
+.rank-actions button { text-transform: inherit; letter-spacing: inherit; }
+.rank-actions .linkish.danger:hover { color: var(--red); }
 .tag {
   font-family: var(--sans); font-weight: 400;
   font-size: 10px; letter-spacing: .075em; text-transform: uppercase;
@@ -327,6 +335,11 @@ code { font: 12px ui-monospace, Consolas, monospace; background: #2c3440; color:
 .contender.picked .poster.has-image::after { box-shadow: inset 0 0 0 3px var(--green); }
 
 .poster-edit { display: flex; gap: 14px; align-items: flex-start; }
+/* A poster that's a link: Rankings → Edit, Edit → Letterboxd. */
+.poster-link { display: block; border-radius: 4px; }
+.poster-link:hover .poster, .poster-link:focus-visible .poster { box-shadow: inset 0 0 0 2px var(--blue); }
+.edit-title { margin-top: 2px; }
+.edit-title a:hover { color: var(--blue); }
 .poster-edit-thumb .poster { width: 70px; }
 .poster-edit-thumb .poster-title { font-size: 9px; padding: 6px; }
 .poster-edit .stack { flex: 1; }
@@ -382,7 +395,7 @@ code { font: 12px ui-monospace, Consolas, monospace; background: #2c3440; color:
 
 /* ------------------------------------------------ swap */
 .swap-bar {
-  position: sticky; top: 0; z-index: 5;
+  position: sticky; top: var(--header-h, 0px); z-index: 5;
   display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
   margin: 12px 0; padding: 10px 14px;
   background: #1d3a4a; color: #cfeeff; border-left: 3px solid var(--blue); border-radius: 3px;
@@ -802,3 +815,9 @@ body:not(.elo-stars) .when-elo, body.elo-stars .when-mine { display: none !impor
 
 .contender { position: relative; padding-top: 34px !important; } /* room for the Placing tag, same on both sides */
 .contender .placing-tag { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+
+/* ---------------------------------------------------------------- accounts */
+.account { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; }
+.account-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--heading); }
+.text-link { color: var(--blue); }
+input[readonly] { opacity: .7; }

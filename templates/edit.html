@@ -2,7 +2,9 @@
 {% block title %}Edit {{ movie.title }} · BetterBoxd{% endblock %}
 {% block body %}
 <section class="card narrow">
-  <h1>Edit movie</h1>
+  <p class="eyebrow-left">Edit film</p>
+  <h1 class="edit-title"><a href="{{ letterboxd_url(movie) }}" target="_blank" rel="noopener"
+      title="Open “{{ movie.title }}” on Letterboxd (new tab)">{{ movie.title }}</a>{% if movie.year %} <span class="year">{{ movie.year }}</span>{% endif %}</h1>
 
   <form method="post" class="stack" data-rerate-warning="Re-rating “{{ movie.title }}” will overwrite its current ranking ({{ rank }}/{{ film_count }}, {{ movie.rating|round|int }} from {{ movie.matches }} matches). Continue?">
     <label for="title">Title</label>
@@ -18,7 +20,8 @@
 
     <span class="label">Poster</span>
     <div class="poster-edit">
-      <div class="poster-edit-thumb">{% set poster_size = 'w154' %}{% include "_poster.html" %}</div>
+      <a class="poster-edit-thumb poster-link" href="{{ letterboxd_url(movie) }}" target="_blank" rel="noopener"
+         title="Open “{{ movie.title }}” on Letterboxd (new tab)">{% set poster_size = 'w154' %}{% include "_poster.html" %}</a>
       <div class="stack">
         <input name="tmdb" type="text" placeholder="Wrong poster? Paste a themoviedb.org/movie/… link">
         {% if movie.poster_path %}

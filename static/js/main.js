@@ -349,3 +349,15 @@ document.querySelectorAll("form[data-star-switch]").forEach((form) => {
     if (form.hasAttribute("data-reload")) saved.finally(() => location.reload());
   });
 });
+
+// The top bar sticks to the top of the screen. Share its height with the CSS so
+// sticky bars (Swap) sit under it and #movie-12 jumps don't land behind it.
+(function () {
+  var bar = document.querySelector(".topbar-wrap");
+  if (!bar) return;
+  function measure() {
+    document.documentElement.style.setProperty("--header-h", bar.offsetHeight + "px");
+  }
+  measure();
+  window.addEventListener("resize", measure);
+})();

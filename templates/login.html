@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Log in · BetterBoxd{% endblock %}
+{% block body %}
+<section class="card narrow">
+  <h1>Log in</h1>
+  <form method="post" class="stack">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="name">Username</label>
+    <input id="name" name="name" type="text" value="{{ name or '' }}" required maxlength="40"
+           autocomplete="username" autocapitalize="none" {% if not name %}autofocus{% endif %}>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" required
+           autocomplete="current-password" {% if name %}autofocus{% endif %}>
+    <button class="btn" type="submit">Log in</button>
+  </form>
+  {% if signups %}
+  <p class="muted">No account yet? <a class="text-link" href="{{ url_for('signup') }}">Create one</a>.</p>
+  {% endif %}
+</section>
+{% endblock %}

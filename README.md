@@ -31,6 +31,28 @@ Already rate films on Letterboxd? Bring them all in at once:
    matches as films per round, since each match counts for both) and a time estimate
    at ~5 seconds a pick. You can stop part-way.
 
+## Accounts
+
+Every page needs a login. Each account has its own rankings, diary, lists and imports.
+
+- **First start:** if there are already films in `Movie.db`, the app asks you to set a
+  password for the account that owns them (named `Roman`; set `OWNER_NAME` to change it).
+  Do this right after updating, since whoever opens the page first sets that password.
+- **Other people** can create their own account from the login page. Set `SIGNUPS=off`
+  to stop that.
+- **Forgot a password?** On the server, run this (it also logs the account out everywhere):
+
+  ```
+  flask --app app reset-password Roman
+  ```
+
+  Run it from the app's folder with the virtual environment's `flask`, and with the same
+  `MOVIE_RANKER_DB` as the app if you set one.
+
+Passwords are stored hashed. Over plain `http://` they still cross your network
+unencrypted, so use HTTPS (for example a reverse proxy) if you don't trust the network,
+and always if you open the app to the internet.
+
 ## Posters (optional)
 
 Posters come from [TMDB](https://www.themoviedb.org/). Without a token the app
@@ -112,11 +134,15 @@ python3 -m venv .venv
 Then open http://localhost:5001. macOS uses port 5000 for AirPlay Receiver, so the
 app picks 5001 there. Set `PORT` to choose another port on either system.
 
-Data is stored in `instance/Movie.db` (SQLite). It isn't in git, so to keep your
-rankings on another computer, copy that file into the same folder there.
+Data is stored in `instance/` (SQLite): `accounts.db` has the logins, `Movie.db` the first
+account's films, and each `library-….db` another account's. It isn't in git, so to keep
+everything on another computer, stop the app and copy the whole folder there.
+
+For development, set `FLASK_DEBUG=1` to get auto-reload and the error debugger. Never do
+that on a server: the debugger can run code, which bypasses the login.
 
 ## Files
 
 - `elo.py`: star → score conversion, expected score, K-factor, rating updates
-- `app.py`: Flask app, models (`Movie`, `Match`), matchmaking and routes
+- `app.py`: Flask app, accounts, models (`Movie`, `Match`), matchmaking and routes
 - `templates/`, `static/`: pages, styles, star picker and keyboard shortcuts
