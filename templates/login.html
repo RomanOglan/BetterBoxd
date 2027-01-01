@@ -9,8 +9,11 @@
     <input id="name" name="name" type="text" value="{{ name or '' }}" required maxlength="40"
            autocomplete="username" autocapitalize="none" {% if not name %}autofocus{% endif %}>
     <label for="password">Password</label>
-    <input id="password" name="password" type="password" required
-           autocomplete="current-password" {% if name %}autofocus{% endif %}>
+    <div class="password-field">
+      <input id="password" name="password" type="password" required
+             autocomplete="current-password" {% if name %}autofocus{% endif %}>
+      <label class="password-toggle" hidden><input type="checkbox" aria-controls="password" autocomplete="off">Show password</label>
+    </div>
     <button class="btn" type="submit">Log in</button>
   </form>
   {% if signups %}

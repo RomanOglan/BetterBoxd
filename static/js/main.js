@@ -361,3 +361,13 @@ document.querySelectorAll("form[data-star-switch]").forEach((form) => {
   measure();
   window.addEventListener("resize", measure);
 })();
+
+// ---------------------------------------------------------------- show password
+document.querySelectorAll(".password-toggle").forEach((label) => {
+  const box = label.querySelector("input");
+  const password = label.parentElement.querySelector('input[type="password"]');
+  label.hidden = false;
+  box.addEventListener("change", () => { password.type = box.checked ? "text" : "password"; });
+  // Hide it again on submit, so the browser treats it as a password, not form text.
+  password.form.addEventListener("submit", () => { box.checked = false; password.type = "password"; });
+});
