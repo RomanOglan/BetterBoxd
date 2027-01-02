@@ -26,6 +26,8 @@
             {% set tip = d.films|length ~ ' film' ~ ('' if d.films|length == 1 else 's') ~ ' on ' ~ d.date.strftime('%b %d, %Y') %}
             {% if d.films %}{% set tip = tip ~ ': ' ~ d.films|map(attribute='title')|join(', ') %}{% endif %}
             <span class="cell l{{ d.level }}" title="{{ tip }}" data-date="{{ d.date.isoformat() }}"></span>
+          {% elif d.future %}
+            <span class="cell future"></span>
           {% else %}
             <span class="cell out"></span>
           {% endif %}

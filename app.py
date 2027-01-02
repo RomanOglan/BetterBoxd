@@ -1501,7 +1501,8 @@ def diary():
     year = request.args.get("year", type=int)
     if not year or not 1888 <= year <= today.year:
         year = years[0] if years else today.year
-    start, end = date(year, 1, 1), min(date(year, 12, 31), today)
+    start, year_end = date(year, 1, 1), date(year, 12, 31)
+    end = min(year_end, today)
     label = str(year)
 
     by_day = {}
@@ -1509,17 +1510,19 @@ def diary():
         if start <= m.watched_on <= end:
             by_day.setdefault(m.watched_on, []).append(m)
 
-    # Weeks run Sunday to Saturday, like GitHub's graph.
+    # Weeks run Sunday to Saturday, like GitHub's graph. The whole year is drawn,
+    # with the days still to come as empty outlines.
     first = start - timedelta(days=(start.weekday() + 1) % 7)
-    last = end + timedelta(days=(5 - end.weekday()) % 7)
+    last = year_end + timedelta(days=(5 - year_end.weekday()) % 7)
     weeks, months, day = [], [], first
     while day <= last:
         week = []
         for _ in range(7):
             films = sorted(by_day.get(day, []), key=lambda m: m.title)
             week.append({"date": day, "films": films, "in_range": start <= day <= end,
+                         "future": end < day <= year_end,
                          "level": diary_level(len(films))})
-            if day.day == 1 and start <= day <= end:
+            if day.day == 1 and start <= day <= year_end:
                 months.append({"week": len(weeks), "name": day.strftime("%b")})
             day += timedelta(days=1)
         weeks.append(week)

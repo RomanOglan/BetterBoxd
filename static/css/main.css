@@ -451,7 +451,8 @@ input[type="date"].short-date {
 .cell { display: inline-block; width: var(--cell, 12px); height: var(--cell, 12px); border-radius: 2px; }
 .cell.out { background: transparent; }
 /* Even one film a day is clearly lit; it doesn't fade out like GitHub's scale. */
-.cell.l0 { background: #1f262e; box-shadow: inset 0 0 0 1px rgba(255,255,255,.03); }
+.cell.l0 { background: #1f262e; box-shadow: inset 0 0 0 1px #3a4553; }
+.cell.future { box-shadow: inset 0 0 0 1px #2c3440; }
 .cell.l1 { background: #0f7a35; }
 .cell.l2 { background: #10a343; }
 .cell.l3 { background: #18c957; }
