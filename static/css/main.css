@@ -337,8 +337,13 @@ code { font: 12px ui-monospace, Consolas, monospace; background: #2c3440; color:
 /* Small poster on the re-rate warning. */
 .poster-edit-thumb .poster { width: 70px; }
 .poster-edit-thumb .poster-title { font-size: 9px; padding: 6px; }
-/* Edit film: a big poster on the left, about as tall as the form beside it. */
-.edit-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: 32px; align-items: start; }
+/* Edit film: a big poster on the left that ends level with the "Currently..." line.
+   It stops growing at 720px, so opening Re-rate barely crops it. */
+.edit-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: 32px; }
+.edit-poster { max-height: 720px; }
+.edit-poster .poster { height: 100%; aspect-ratio: auto; }
+.edit-form > :first-child { margin-top: 0; }
+.edit-form > :last-child { margin-bottom: 0; }
 .edit-poster .poster-title { font-size: 32px; }
 /* A poster that's a link: Rankings → Edit, Edit → Letterboxd. */
 .poster-link { display: block; border-radius: 4px; }
@@ -347,7 +352,8 @@ code { font: 12px ui-monospace, Consolas, monospace; background: #2c3440; color:
 .edit-title a:hover { color: var(--blue); }
 @media (max-width: 720px) {
   .edit-page { grid-template-columns: 1fr; gap: 20px; }
-  .edit-poster { width: 220px; max-width: 100%; margin: 0 auto; }
+  .edit-poster { width: 220px; max-width: 100%; max-height: none; margin: 0 auto; }
+  .edit-poster .poster { height: auto; aspect-ratio: 2 / 3; }
 }
 
 .footer {
